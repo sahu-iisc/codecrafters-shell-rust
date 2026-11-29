@@ -16,10 +16,9 @@ fn main() {
     print!("$ ");
     io::stdout().flush().unwrap();
     let mut buffer = String::new();
-    io::stdin().read_line(&mut buffer).unwrap();
-    let command = buffer.trim();
+    io::stdin().read_line(&mut buffer).unwrap();;
     // let argument: Vec<String> = std::env::args().collect();
 
-    print!("{}: command not found",command);
+    print!("{}: command not found",buffer);
     io::stdout().flush().unwrap();
 }
