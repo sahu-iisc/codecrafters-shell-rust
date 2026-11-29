@@ -26,10 +26,10 @@ fn main() {
 
         match arguments{
             Some(("type", state)) => {
-                if BUILT_IN_COMMAND.contains(&state){
+                if BUILT_IN_COMMAND.contains(&state) {
                     println!("{} is a shell builtin", state);
                 } else {
-                    match find_file_in_paths(&paths, state){
+                    match find_file_in_paths(&paths, state) {
                         Some(path) => {
                             println!("{} is {}", state, path.to_str().unwrap());
                         }
@@ -42,6 +42,23 @@ fn main() {
             Some(("echo", state)) => {
                 println!("{}", state);
             }
+            Some((cmd, state)) => {
+                match find_file_in_paths(&paths, &cmd){
+                    Some(path) => {
+                        let args: Vec<&str> = state.split(' ').collect();
+                        let output = Command::new(cmd).args(args).output().unwrap();
+                        if output.status.success(){
+                            print!("{}", String::from_utf8_lossy(&output.stdout))
+                        } else{
+                            println!("{}", path.to_str().unwrap());
+                        }
+                    }
+                    None => {
+                        println!("{}: not found", state);
+                    }
+                }
+            }
+            
             _ => {
                 println!("{}: command not found",command);
             }
@@ -66,6 +83,7 @@ fn find_file_in_paths(paths: &Vec<PathBuf>, target_file: &str) -> Option<PathBuf
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 
 fn is_executable(path: &Path) -> bool {
     // 1. Ensure it exists and is a file (not a directory)
