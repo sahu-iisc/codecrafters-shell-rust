@@ -13,14 +13,20 @@ impl<'a> Display for Command{
 }
 
 fn main() {
+    let mut buffer = String::new();
+    let mut command = "";
     loop{
         print!("$ ");
         io::stdout().flush().unwrap();
-        let mut buffer = String::new();
         io::stdin().read_line(&mut buffer).unwrap();;
         // let argument: Vec<String> = std::env::args().collect();
+        command = buffer.trim();
+        if command == "exit"{
+            break;
+        }
 
-        println!("{}: command not found",buffer.trim());
+        println!("{}: command not found",command);
         io::stdout().flush().unwrap();
+        buffer.clear();
     }
 }
