@@ -2,16 +2,7 @@ use std::fmt::{Display, Formatter};
 #[allow(unused_imports)]
 use std::io::{self, Write};
 
-struct Command{
-    first_argument: String
-}
-
-impl<'a> Display for Command{
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: command not found", self.first_argument)
-    }
-}
-
+const BUILT_IN_COMMAND: [&str; 3] = ["echo", "exit", "type"];
 fn main() {
     let mut buffer = String::new();
     let mut command = "";
@@ -26,8 +17,15 @@ fn main() {
         }
 
         let arguments = command.split_once(' ');
-        
+
         match arguments{
+            Some(("type", state)) => {
+                if BUILT_IN_COMMAND.contains(&state){
+                    println!("{} is a shell builtin", state);
+                } else{
+                    println!("{}: not found", state);
+                }
+            }
             Some(("echo", state)) => {
                 println!("{}", state);
             }
