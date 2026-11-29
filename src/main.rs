@@ -25,7 +25,17 @@ fn main() {
             break;
         }
 
-        println!("{}: command not found",command);
+        let arguments = command.split_once(' ');
+        
+        match arguments{
+            Some(("echo", state)) => {
+                println!("{}", state);
+            }
+            _ => {
+                println!("{}: command not found",command);
+            }
+        }
+
         io::stdout().flush().unwrap();
         buffer.clear();
     }
