@@ -1,12 +1,25 @@
+use std::fmt::{Display, Formatter};
 #[allow(unused_imports)]
 use std::io::{self, Write};
 
+struct Command{
+    first_argument: String
+}
+
+impl<'a> Display for Command{
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: command not found", self.first_argument)
+    }
+}
+
 fn main() {
-    // TODO: Uncomment the code below to pass the first stage
     print!("$ ");
     io::stdout().flush().unwrap();
-    let argument = std::env::args().take(2).next();
+    let mut buffer = String::new();
+    io::stdin().read_line(&mut buffer).unwrap();
+    let command = buffer.trim();
+    // let argument: Vec<String> = std::env::args().collect();
 
-    print!("{{{0}}}: command not found", argument.unwrap());
+    print!("{}: command not found",command);
     io::stdout().flush().unwrap();
 }
