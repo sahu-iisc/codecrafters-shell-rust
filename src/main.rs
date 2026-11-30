@@ -39,6 +39,9 @@ fn main() {
             Some(("pwd", "")) => {
                 run_pwd();
             }
+            Some(("cd", state)) => {
+                run_cd(state);
+            }
             Some((cmd, state)) => {
                 run_executable(&paths, cmd, state);
             }
@@ -70,7 +73,7 @@ fn run_executable(paths: &Vec<PathBuf>, cmd: &str, state: &str) {
 
 fn run_type(paths: &Vec<PathBuf>, state: &str) {
     match state {
-        "echo" | "exit" | "type" | "pwd" => {
+        "echo" | "exit" | "type" | "pwd" | "cd"=> {
             println!("{} is a shell builtin", state)
         }
         _ => {
@@ -89,6 +92,17 @@ fn run_type(paths: &Vec<PathBuf>, state: &str) {
 fn run_pwd() {
     let path = std::env::current_dir().unwrap();
     println!("{}", path.display());
+}
+
+fn run_cd(target_file: &str) {
+    if !target_file.is_empty(){
+        let path = Path::new(target_file);
+        if path.is_dir(){
+            std::env::set_current_dir(path).expect("could not change directory");
+        } else{
+            println!("cd: {}: No such file or directory", target_file);
+        }
+    }
 }
 
 fn find_file_in_paths(paths: &Vec<PathBuf>, target_file: &str) -> Option<PathBuf> {
