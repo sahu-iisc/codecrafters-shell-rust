@@ -96,12 +96,24 @@ fn run_pwd() {
 
 fn run_cd(target_file: &str) {
     if !target_file.is_empty(){
-        let path = Path::new(target_file);
-        if path.is_dir(){
-            std::env::set_current_dir(path).expect("could not change directory");
-        } else{
-            println!("cd: {}: No such file or directory", target_file);
+        match target_file {
+            "~" => {
+                let Some(home_path) = env::var_os("HOME") else {
+                    println!("HOME is not defined in the environment.");
+                    return;
+                };
+                env::set_current_dir(home_path).expect("could not change directory");
+            }
+            _ => {
+                let path = Path::new(target_file);
+                if path.is_dir(){
+                    env::set_current_dir(path).expect("could not change directory");
+                } else{
+                    println!("cd: {}: No such file or directory", target_file);
+                }
+            }
         }
+
     }
 }
 
