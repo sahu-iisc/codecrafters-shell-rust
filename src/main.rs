@@ -87,19 +87,8 @@ fn run_type(paths: &Vec<PathBuf>, state: &str) {
 }
 
 fn run_pwd() {
-    let output = if cfg!(target_os = "windows") {
-        Command::new("cmd")
-            .args(["/C", "pwd"])
-            .output()
-            .expect("failed to execute process")
-    } else {
-        Command::new("sh")
-            .arg("-c")
-            .arg("pwd")
-            .output()
-            .expect("failed to execute process")
-    };
-    print!("{}", String::from_utf8_lossy(&output.stdout))
+    let path = std::env::current_dir().unwrap();
+    println!("{}", path.display());
 }
 
 fn find_file_in_paths(paths: &Vec<PathBuf>, target_file: &str) -> Option<PathBuf> {
