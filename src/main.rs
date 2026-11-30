@@ -1,10 +1,14 @@
 use std::{env, fs};
-use std::fmt::{Display, Formatter};
+use std::fmt::{Display, Error, Formatter};
 #[allow(unused_imports)]
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 
 const BUILT_IN_COMMAND: [&str; 3] = ["echo", "exit", "type"];
+const EXIT: &str = "exit";
 fn main() {
     let paths: Vec<PathBuf> = env::var_os("PATH")
         .map(|paths| env::split_paths(&paths).collect())
@@ -12,61 +16,90 @@ fn main() {
 
     let mut buffer = String::new();
     let mut command;
+
     loop{
         print!("$ ");
         io::stdout().flush().unwrap();
         io::stdin().read_line(&mut buffer).unwrap();;
-        // let argument: Vec<String> = std::env::args().collect();
+
         command = buffer.trim();
-        if command == "exit"{
+        if command == EXIT {
             break;
         }
 
-        let arguments = command.split_once(' ');
+        let arguments = command.split_once(' ').or(Some((command, "")));
 
         match arguments{
             Some(("type", state)) => {
-                if BUILT_IN_COMMAND.contains(&state) {
-                    println!("{} is a shell builtin", state);
-                } else {
-                    match find_file_in_paths(&paths, state) {
-                        Some(path) => {
-                            println!("{} is {}", state, path.to_str().unwrap());
-                        }
-                        None => {
-                            println!("{}: not found", state);
-                        }
-                    }
-                }
+                run_type(&paths, state);
             }
             Some(("echo", state)) => {
                 println!("{}", state);
             }
-            Some((cmd, state)) => {
-                match find_file_in_paths(&paths, &cmd){
-                    Some(path) => {
-                        let args: Vec<&str> = state.split(' ').collect();
-                        let output = Command::new(cmd).args(args).output().unwrap();
-                        if output.status.success(){
-                            print!("{}", String::from_utf8_lossy(&output.stdout))
-                        } else{
-                            println!("{}", path.to_str().unwrap());
-                        }
-                    }
-                    None => {
-                        println!("{}: not found", state);
-                    }
-                }
+            Some(("pwd", "")) => {
+                run_pwd();
             }
-            
+            Some((cmd, state)) => {
+                run_executable(&paths, cmd, state);
+            }
             _ => {
                 println!("{}: command not found",command);
             }
         }
-
         io::stdout().flush().unwrap();
         buffer.clear();
     }
+}
+
+fn run_executable(paths: &Vec<PathBuf>, cmd: &str, state: &str) {
+    match find_file_in_paths(&paths, cmd) {
+        Some(path) => {
+            let args: Vec<&str> = state.split(' ').collect();
+            let output = Command::new(cmd).args(args).output().unwrap();
+            if output.status.success() {
+                print!("{}", String::from_utf8_lossy(&output.stdout))
+            } else {
+                println!("{}", path.to_str().unwrap());
+            }
+        }
+        None => {
+            println!("{}: command not found", cmd);
+        }
+    }
+}
+
+fn run_type(paths: &Vec<PathBuf>, state: &str) {
+    match state {
+        "echo" | "exit" | "type" | "pwd" => {
+            println!("{} is a shell builtin", state)
+        }
+        _ => {
+            match find_file_in_paths(&paths, state) {
+                Some(path) => {
+                    println!("{} is {}", state, path.to_str().unwrap());
+                }
+                None => {
+                    println!("{}: not found", state);
+                }
+            }
+        }
+    }
+}
+
+fn run_pwd() {
+    let output = if cfg!(target_os = "windows") {
+        Command::new("cmd")
+            .args(["/C", "pwd"])
+            .output()
+            .expect("failed to execute process")
+    } else {
+        Command::new("sh")
+            .arg("-c")
+            .arg("pwd")
+            .output()
+            .expect("failed to execute process")
+    };
+    print!("{}", String::from_utf8_lossy(&output.stdout))
 }
 
 fn find_file_in_paths(paths: &Vec<PathBuf>, target_file: &str) -> Option<PathBuf> {
@@ -80,10 +113,6 @@ fn find_file_in_paths(paths: &Vec<PathBuf>, target_file: &str) -> Option<PathBuf
     }
     None
 }
-
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 fn is_executable(path: &Path) -> bool {
     // 1. Ensure it exists and is a file (not a directory)
