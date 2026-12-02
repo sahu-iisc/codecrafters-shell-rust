@@ -2,14 +2,15 @@ use std::{env, fs};
 use std::fmt::{Display, Error, Formatter};
 #[allow(unused_imports)]
 use std::io::{self, Write};
+use std::io::ErrorKind::FileTooLarge;
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 const BUILT_IN_COMMAND: [&str; 3] = ["echo", "exit", "type"];
 const EXIT: &str = "exit";
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let paths: Vec<PathBuf> = env::var_os("PATH")
         .map(|paths| env::split_paths(&paths).collect())
         .unwrap_or_default();
@@ -18,13 +19,11 @@ fn main() {
     let mut command;
 
     loop{
-        print!("$ ");
-        io::stdout().flush().unwrap();
-        io::stdin().read_line(&mut buffer).unwrap();;
+        print_dollar(&mut buffer);
 
         command = buffer.trim();
         if command == EXIT {
-            break;
+            return Ok(());
         }
 
         let arguments = command.split_once(' ').or(Some((command, "")));
@@ -34,13 +33,16 @@ fn main() {
                 run_type(&paths, state);
             }
             Some(("echo", state)) => {
-                println!("{}", state);
+                println!("{}", str_reconstruct(state).join(""));
             }
             Some(("pwd", "")) => {
                 run_pwd();
             }
             Some(("cd", state)) => {
                 run_cd(state);
+            }
+            Some(("cat", state)) => {
+                run_cat(state);
             }
             Some((cmd, state)) => {
                 run_executable(&paths, cmd, state);
@@ -49,15 +51,71 @@ fn main() {
                 println!("{}: command not found",command);
             }
         }
-        io::stdout().flush().unwrap();
+        io::stdout().flush()?;
         buffer.clear();
     }
 }
 
+fn run_cat(state: &str) {
+    let args: Vec<&str> = str_reconstruct(state);
+    for mut file_path in args {
+        file_path = file_path.trim();
+        if file_path.is_empty(){
+            continue;
+        }
+        let output = fs::read_to_string(file_path).expect("{} could not be opened");
+        print!("{}", output);
+        io::stdout().flush().unwrap();
+    }
+}
+fn str_reconstruct(s: &str) -> Vec<&str> {
+    let mut i = 0;
+    let mut new_s = Vec::<&str>::new();
+    while i < s.len(){
+        if s.chars().nth(i).unwrap() == '\''{
+            i += 1;
+            let start = i;
+            while i < s.len() && s.chars().nth(i).unwrap() != '\''{
+                i += 1;
+            }
+            new_s.push(&s[start..i]);
+        } else if s.chars().nth(i).unwrap() == ' '{
+            let start = i;
+            while i + 1 < s.len() && s.chars().nth(i+1).unwrap() == ' '{
+                i += 1;
+            }
+            if start > 0 && s.chars().nth(start - 1).unwrap() != ' '{
+                new_s.push(" ");
+            }
+        } else {
+            let start = i;
+            while i + 1 < s.len() {
+                if s.chars().nth(i + 1).unwrap() == '\''{
+                    break;
+                }
+                else if s.chars().nth(i+1).unwrap() == ' '{
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            new_s.push(&s[start..=i]);
+        }
+        i += 1;
+    }
+    new_s
+}
+
+fn print_dollar(buffer: &mut String) {
+    print!("$ ");
+    io::stdout().flush().unwrap();
+    io::stdin().read_line(buffer).unwrap();;
+}
+
 fn run_executable(paths: &Vec<PathBuf>, cmd: &str, state: &str) {
-    match find_file_in_paths(&paths, cmd) {
+    match find_file_in_paths(paths, cmd) {
         Some(path) => {
-            let args: Vec<&str> = state.split(' ').collect();
+            let args = Vec::from_iter(state.split(' '));
             let output = Command::new(cmd).args(args).output().unwrap();
             if output.status.success() {
                 print!("{}", String::from_utf8_lossy(&output.stdout))
@@ -98,7 +156,7 @@ fn run_cd(target_file: &str) {
     if !target_file.is_empty(){
         match target_file {
             "~" => {
-                let Some(home_path) = env::var_os("HOME") else {
+                let Some(home_path) = std::env::home_dir()  else {
                     println!("HOME is not defined in the environment.");
                     return;
                 };
