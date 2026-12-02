@@ -116,13 +116,26 @@ fn str_reconstruct(s: &str) -> Vec<String> {
                 new_s.push(" ".to_string());
             }
             idx += 1;
-        } else {
-            let start_byte = byte_pos;
-            while idx < chars.len() && !matches!(chars[idx].1, '"' | '\'' | ' ') {
+        }
+        else {
+            let mut buffer = String::new();
+            let mut accept_without_check = false;
+            while idx < chars.len() {
+                let (_, ch) = chars[idx];
+                if !accept_without_check && ch == '\\'{
+                    accept_without_check = true;
+
+                } else if (ch == '"' || ch == '\'' || ch == ' ') && !accept_without_check{
+                    break;
+                }
+                else {
+                    buffer.push(ch);
+                    accept_without_check = false;
+                }
                 idx += 1;
+
             }
-            let end_byte = if idx < chars.len() { chars[idx].0 } else { s.len() };
-            new_s.push(s[start_byte..end_byte].to_string());
+            new_s.push(buffer);
         }
     }
 
