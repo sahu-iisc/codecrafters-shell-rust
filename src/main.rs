@@ -26,29 +26,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
 
-        let arguments = command.split_once(' ').or(Some((command, "")));
-
-        match arguments{
-            Some(("type", state)) => {
-                run_type(&paths, state);
+        let arguments = str_reconstruct(&command);
+        let cmd = arguments.first().unwrap().as_str();
+        let mut args = Vec::new();
+        for i in 2..arguments.len(){
+            args.push(<std::string::String as Clone>::clone(&arguments[i]));
+        }
+        // println!("{:?} {:?}", cmd, args);
+        match cmd{
+            "type" => {
+                run_type(&paths, args.first().unwrap());
             }
-            Some(("echo", state)) => {
-                for str in str_reconstruct(state){
+            "echo" => {
+                for str in args{
                     print!("{}", str);
                 }
                 println!();
             }
-            Some(("pwd", "")) => {
+            "pwd" => {
                 run_pwd();
             }
-            Some(("cd", state)) => {
-                run_cd(state);
+            "cd" => {
+                run_cd(args.first().unwrap());
             }
-            Some(("cat", state)) => {
-                run_cat(state);
+            "cat" => {
+                run_cat(args);
             }
-            Some((cmd, state)) => {
-                run_executable(&paths, cmd, state);
+            _ => {
+                run_executable(&paths, cmd, args);
             }
             _ => {
                 print!("{}: command not found",command);
@@ -59,8 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-fn run_cat(state: &str) {
-    let args: Vec<String> = str_reconstruct(state);
+fn run_cat(args: Vec<String>) {
     for mut file_path in args {
         file_path = file_path.trim().parse().unwrap();
         if file_path.is_empty(){
@@ -89,7 +93,8 @@ fn str_reconstruct(s: &str) -> Vec<String> {
                 new_s.push(" ".to_string());
             }
             idx += 1;
-        } else {
+        }
+        else {
             new_s.push(escape_delimiter(&mut idx, &chars, None));
         }
     }
@@ -128,7 +133,6 @@ fn escape_delimiter(
         } else {
             buffer.push(ch);
         }
-
         *idx += 1;
     }
 
@@ -140,15 +144,15 @@ fn print_dollar(buffer: &mut String) {
     io::stdin().read_line(buffer).unwrap();;
 }
 
-fn run_executable(paths: &Vec<PathBuf>, cmd: &str, state: &str) {
+fn run_executable(paths: &Vec<PathBuf>, cmd: &str, args: Vec<String>) {
     match find_file_in_paths(paths, cmd) {
         Some(path) => {
-            let args = Vec::from_iter(state.split(' '));
-            let output = Command::new(cmd).args(args).output().unwrap();
+            
+            let output = Command::new(cmd).args(args.iter().filter(|arg| !arg.trim().is_empty())).output().unwrap();
             if output.status.success() {
                 print!("{}", String::from_utf8_lossy(&output.stdout))
             } else {
-                println!("{}", path.to_str().unwrap());
+                println!("{} {}", path.to_str().unwrap(), cmd);
             }
         }
         None => {
