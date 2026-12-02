@@ -57,9 +57,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn run_cat(state: &str) {
-    let args: Vec<&str> = str_reconstruct(state);
+    let args: Vec<String> = str_reconstruct(state);
     for mut file_path in args {
-        file_path = file_path.trim();
+        file_path = file_path.trim().parse().unwrap();
         if file_path.is_empty(){
             continue;
         }
@@ -68,41 +68,64 @@ fn run_cat(state: &str) {
         io::stdout().flush().unwrap();
     }
 }
-fn str_reconstruct(s: &str) -> Vec<&str> {
-    let mut i = 0;
-    let mut new_s = Vec::<&str>::new();
-    while i < s.len(){
-        if s.chars().nth(i).unwrap() == '\''{
-            i += 1;
-            let start = i;
-            while i < s.len() && s.chars().nth(i).unwrap() != '\''{
-                i += 1;
-            }
-            new_s.push(&s[start..i]);
-        } else if s.chars().nth(i).unwrap() == ' '{
-            let start = i;
-            while i + 1 < s.len() && s.chars().nth(i+1).unwrap() == ' '{
-                i += 1;
-            }
-            if start > 0 && s.chars().nth(start - 1).unwrap() != ' '{
-                new_s.push(" ");
-            }
-        } else {
-            let start = i;
-            while i + 1 < s.len() {
-                if s.chars().nth(i + 1).unwrap() == '\''{
+fn str_reconstruct(s: &str) -> Vec<String> {
+    let mut new_s = Vec::new();
+    let chars: Vec<(usize, char)> = s.char_indices().collect();
+    let mut idx = 0;
+
+    while idx < chars.len() {
+        let (byte_pos, ch) = chars[idx];
+
+        if ch == '"' {
+            let mut buffer = String::new();
+            idx += 1; // skip opening quote
+
+            while idx < chars.len() {
+                let start_byte = chars[idx].0;
+                while idx < chars.len() && chars[idx].1 != '"' {
+                    idx += 1;
+                }
+                let end_byte = if idx < chars.len() { chars[idx].0 } else { s.len() };
+                buffer.push_str(&s[start_byte..end_byte]);
+
+                idx += 1; // skip closing quote
+                if idx < chars.len() && chars[idx].1 == ' ' {
                     break;
                 }
-                else if s.chars().nth(i+1).unwrap() == ' '{
-                    i += 1;
-                    break;
-                }
-                i += 1;
             }
-            new_s.push(&s[start..=i]);
+            new_s.push(buffer);
         }
-        i += 1;
+        else if ch == '\'' {
+            idx += 1; // skip opening quote
+            let start_byte = if idx < chars.len() { chars[idx].0 } else { s.len() };
+
+            while idx < chars.len() && chars[idx].1 != '\'' {
+                idx += 1;
+            }
+            let end_byte = if idx < chars.len() { chars[idx].0 } else { s.len() };
+            new_s.push(s[start_byte..end_byte].to_string());
+            idx += 1; // skip closing quote
+        }
+        else if ch == ' ' {
+            let start_idx = idx;
+            while idx + 1 < chars.len() && chars[idx + 1].1 == ' ' {
+                idx += 1;
+            }
+            // Only push a single space if it wasn't leading whitespace
+            if start_idx > 0 {
+                new_s.push(" ".to_string());
+            }
+            idx += 1;
+        } else {
+            let start_byte = byte_pos;
+            while idx < chars.len() && !matches!(chars[idx].1, '"' | '\'' | ' ') {
+                idx += 1;
+            }
+            let end_byte = if idx < chars.len() { chars[idx].0 } else { s.len() };
+            new_s.push(s[start_byte..end_byte].to_string());
+        }
     }
+
     new_s
 }
 
