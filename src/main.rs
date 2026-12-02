@@ -33,7 +33,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 run_type(&paths, state);
             }
             Some(("echo", state)) => {
-                println!("{}", str_reconstruct(state).join(""));
+                for str in str_reconstruct(state){
+                    print!("{}", str);
+                }
+                println!();
             }
             Some(("pwd", "")) => {
                 run_pwd();
@@ -48,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 run_executable(&paths, cmd, state);
             }
             _ => {
-                println!("{}: command not found",command);
+                print!("{}: command not found",command);
             }
         }
         io::stdout().flush()?;
@@ -76,10 +79,7 @@ fn str_reconstruct(s: &str) -> Vec<String> {
     while idx < chars.len() {
         let (_, ch) = chars[idx];
 
-        if ch == '"' || ch == '\'' {
-            let buffer = escape_delimiter(ch, s, &chars, &mut idx);
-            new_s.push(buffer);
-        } else if ch == ' ' {
+        if ch == ' ' {
             let start_idx = idx;
             while idx + 1 < chars.len() && chars[idx + 1].1 == ' ' {
                 idx += 1;
@@ -90,27 +90,7 @@ fn str_reconstruct(s: &str) -> Vec<String> {
             }
             idx += 1;
         } else {
-            let mut buffer = String::new();
-            let mut accept_without_check = false;
-
-            while idx < chars.len() {
-                let (_, ch) = chars[idx];
-                if accept_without_check {
-                    buffer.push(ch);
-                    accept_without_check = false;
-                } else if ch == '\\' {
-                    accept_without_check = true;
-                } else if ch == '"' || ch == '\'' {
-                    buffer.push_str(&escape_delimiter(ch, s, &chars, &mut idx));
-                    continue;
-                } else if ch == ' ' {
-                    break;
-                } else {
-                    buffer.push(ch);
-                }
-                idx += 1;
-            }
-            new_s.push(buffer);
+            new_s.push(escape_delimiter(&mut idx, &chars, None));
         }
     }
 
@@ -118,31 +98,40 @@ fn str_reconstruct(s: &str) -> Vec<String> {
 }
 
 fn escape_delimiter(
-    delimiter: char,
-    s: &str,
-    chars: &[(usize, char)],
     idx: &mut usize,
+    chars: &[(usize, char)],
+    delimiter: Option<char>,
 ) -> String {
     let mut buffer = String::new();
-    *idx += 1; // skip opening quote
+    let mut accept_without_check = false;
 
     while *idx < chars.len() {
-        let start_byte = chars[*idx].0;
-        while *idx < chars.len() && chars[*idx].1 != delimiter {
-            *idx += 1;
-        }
-        let end_byte = if *idx < chars.len() {
-            chars[*idx].0
-        } else {
-            s.len()
-        };
-        buffer.push_str(&s[start_byte..end_byte]);
+        let (_, ch) = chars[*idx];
 
-        *idx += 1; // skip closing quote
-        if *idx < chars.len() && chars[*idx].1 == ' ' {
+        if accept_without_check {
+            buffer.push(ch);
+            accept_without_check = false;
+        } else if ch == '\\' && delimiter != Some('\'') {
+            accept_without_check = true;
+        } else if let Some(delim) = delimiter {
+            if ch == delim {
+                *idx += 1; // Consume the closing quote before returning
+                return buffer;
+            }
+            buffer.push(ch);
+        } else if ch == '"' || ch == '\'' {
+            *idx += 1; // Advance past the opening quote
+            buffer.push_str(&escape_delimiter(idx, chars, Some(ch)));
+            continue; // `idx` is already positioned right after the closing quote
+        } else if ch == ' ' {
             break;
+        } else {
+            buffer.push(ch);
         }
+
+        *idx += 1;
     }
+
     buffer
 }
 fn print_dollar(buffer: &mut String) {
