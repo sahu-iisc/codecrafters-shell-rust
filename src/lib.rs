@@ -21,12 +21,8 @@ pub enum ShellError {
     #[error("cd: missing argument")]
     MissingCdArgument,
 
-    #[error("{path} ({command}): {message}")]
-    ExecutableFailed {
-        path: String,
-        command: String,
-        message: String,
-    },
+    #[error("{message}")]
+    ExecutableFailed { message: String },
 
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -35,9 +31,47 @@ pub enum ShellError {
 pub struct ShellInput {
     pub command: String,
     pub args: Vec<String>,
-    pub standard_output_file: Option<PathBuf>,
-    pub standard_err_file: Option<PathBuf>,
+    /// `(path, append)`: `true` for `>>` / `1>>` (append), `false` for `>` / `1>` (overwrite)
+    pub standard_output_file: Option<(PathBuf, bool)>,
+    /// `(path, append)`: `true` for `2>>` (append), `false` for `2>` (overwrite)
+    pub standard_err_file: Option<(PathBuf, bool)>,
+}
 
+struct Builder {
+    command: String,
+    args: Vec<String>,
+    standard_output_file: Option<(PathBuf, bool)>,
+    standard_err_file: Option<(PathBuf, bool)>,
+}
+
+impl Builder {
+    fn new(command: String) -> Self {
+        Builder {
+            command,
+            args: Vec::new(),
+            standard_output_file: None,
+            standard_err_file: None,
+        }
+    }
+
+    fn standard_output_file(&mut self, standard_output_file: Option<(PathBuf, bool)>) -> &mut Self {
+        self.standard_output_file = standard_output_file;
+        self
+    }
+
+    fn standard_err_file(&mut self, standard_err_file: Option<(PathBuf, bool)>) -> &mut Self {
+        self.standard_err_file = standard_err_file;
+        self
+    }
+
+    fn build(&self) -> ShellInput {
+        ShellInput {
+            command: self.command.clone(),
+            args: self.args.clone(),
+            standard_output_file: self.standard_output_file.clone(),
+            standard_err_file: self.standard_err_file.clone(),
+        }
+    }
 }
 
 pub fn str_reconstruct(s: &str) -> ShellInput {
@@ -62,25 +96,90 @@ pub fn str_reconstruct(s: &str) -> ShellInput {
             new_s.push(escape_delimiter(&mut idx, bytes_str, None));
         }
     }
+    if new_s.is_empty() {
+        return Builder::new(String::new()).build();
+    }
     if new_s.len() == 1 {
-        return ShellInput {
-            command: new_s[0].clone(),
-            args: Vec::new(),
-            standard_output_file: None,
-            standard_err_file: None,
-        };
+        return Builder::new(new_s[0].clone()).build();
     }
-    let split_point = new_s.iter().enumerate().position(|(_, s)| s == "1>" || s == ">");
 
-    let standard_output_file = split_point.map(|index| PathBuf::from(&new_s[index + 2]));
-    // let standard_err_file = split_point.map(|(i, _)| PathBuf::from(&new_s[i + 2]));
+    form_shell_input(&new_s)
+}
 
-    ShellInput {
-        command: new_s[0].clone(),
-        args: new_s[2..split_point.unwrap_or(new_s.len() + 1) - 1].to_vec(),
-        standard_output_file,
-        standard_err_file: None,
+fn form_shell_input(new_s: &[String]) -> ShellInput {
+    let mut builder = Builder::new(new_s[0].clone());
+    let mut idx = 2;
+
+    // 1. Collect arguments until the first redirection operator
+    while idx < new_s.len()
+        && !matches!(new_s[idx].as_str(), "1>" | ">" | "1>>" | ">>" | "2>" | "2>>")
+    {
+        builder.args.push(new_s[idx].clone());
+        idx += 1;
     }
+
+    // Drop any trailing separator space immediately before a redirection operator
+    if matches!(builder.args.last().map(String::as_str), Some(" ")) {
+        builder.args.pop();
+    }
+
+    // 2. Parse redirection operators and target paths (supports multiple redirections)
+    while idx < new_s.len() {
+        match new_s[idx].as_str() {
+            "1>" | ">" => {
+                idx += 1;
+                while idx < new_s.len() && new_s[idx] == " " {
+                    idx += 1;
+                }
+                if idx < new_s.len() {
+                    builder.standard_output_file(Some((PathBuf::from(&new_s[idx]), false)));
+                    idx += 1;
+                }
+            }
+            "1>>" | ">>" => {
+                idx += 1;
+                while idx < new_s.len() && new_s[idx] == " " {
+                    idx += 1;
+                }
+                if idx < new_s.len() {
+                    builder.standard_output_file(Some((PathBuf::from(&new_s[idx]), true)));
+                    idx += 1;
+                }
+            }
+            "2>" => {
+                idx += 1;
+                while idx < new_s.len() && new_s[idx] == " " {
+                    idx += 1;
+                }
+                if idx < new_s.len() {
+                    builder.standard_err_file(Some((PathBuf::from(&new_s[idx]), false)));
+                    idx += 1;
+                }
+            }
+            "2>>" => {
+                idx += 1;
+                while idx < new_s.len() && new_s[idx] == " " {
+                    idx += 1;
+                }
+                if idx < new_s.len() {
+                    builder.standard_err_file(Some((PathBuf::from(&new_s[idx]), true)));
+                    idx += 1;
+                }
+            }
+            " " => {
+                idx += 1;
+            }
+            _ => {
+                if !builder.args.is_empty() {
+                    builder.args.push(" ".to_string());
+                }
+                builder.args.push(new_s[idx].clone());
+                idx += 1;
+            }
+        }
+    }
+
+    builder.build()
 }
 
 pub fn escape_delimiter(
@@ -155,16 +254,109 @@ pub fn is_executable(path: &Path) -> bool {
     }
 }
 
-
-pub fn redirect_to_stand_output(text: impl AsRef<str>, file: &Option<PathBuf>) -> Result<(), ShellError> {
-    if let Some(file) = file {
+pub fn redirect_to_stand_output(
+    text: impl AsRef<str>,
+    file_info: &Option<(PathBuf, bool)>,
+) -> Result<(), ShellError> {
+    if let Some((file, append)) = file_info {
         if let Some(parent) = file.parent() && !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
         }
-        let mut file = OpenOptions::new().create(true).append(true).open(file)?;
+        let mut options = OpenOptions::new();
+        options.create(true);
+        if *append {
+            options.append(true);
+        } else {
+            options.write(true).truncate(true);
+        }
+        let mut file = options.open(file)?;
         file.write_all(text.as_ref().as_bytes())?;
     } else {
         print!("{}", text.as_ref());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_plain_args_and_redirects() {
+        let input = str_reconstruct("echo Hello World");
+        assert_eq!(input.command, "echo");
+        assert_eq!(input.args, vec!["Hello", " ", "World"]);
+        assert_eq!(input.standard_output_file, None);
+        assert_eq!(input.standard_err_file, None);
+
+        let input = str_reconstruct("echo Hello > tx.txt");
+        assert_eq!(input.command, "echo");
+        assert_eq!(input.args, vec!["Hello"]);
+        assert_eq!(
+            input.standard_output_file,
+            Some((PathBuf::from("tx.txt"), false))
+        );
+
+        let input = str_reconstruct("echo Hello 1>> out.txt 2>> err.txt");
+        assert_eq!(input.command, "echo");
+        assert_eq!(input.args, vec!["Hello"]);
+        assert_eq!(
+            input.standard_output_file,
+            Some((PathBuf::from("out.txt"), true))
+        );
+        assert_eq!(
+            input.standard_err_file,
+            Some((PathBuf::from("err.txt"), true))
+        );
+
+        let input = str_reconstruct("ls 2> err.txt");
+        assert_eq!(input.command, "ls");
+        assert!(input.args.is_empty());
+        assert_eq!(
+            input.standard_err_file,
+            Some((PathBuf::from("err.txt"), false))
+        );
+    }
+
+    #[test]
+    fn parses_multiple_redirections() {
+        let input = str_reconstruct("echo Hello 1> out.txt 2> err.txt");
+        assert_eq!(input.command, "echo");
+        assert_eq!(input.args, vec!["Hello"]);
+        assert_eq!(
+            input.standard_output_file,
+            Some((PathBuf::from("out.txt"), false))
+        );
+        assert_eq!(
+            input.standard_err_file,
+            Some((PathBuf::from("err.txt"), false))
+        );
+
+        let input = str_reconstruct("cat file.txt 2>> err.txt 1> out.txt");
+        assert_eq!(input.command, "cat");
+        assert_eq!(input.args, vec!["file.txt"]);
+        assert_eq!(
+            input.standard_output_file,
+            Some((PathBuf::from("out.txt"), false))
+        );
+        assert_eq!(
+            input.standard_err_file,
+            Some((PathBuf::from("err.txt"), true))
+        );
+    }
+
+    #[test]
+    fn redirect_respects_append_and_overwrite() {
+        let path = std::env::temp_dir().join("codecrafters_shell_redirect_test.txt");
+        let _ = fs::remove_file(&path);
+
+        redirect_to_stand_output("first\n", &Some((path.clone(), false))).unwrap();
+        redirect_to_stand_output("second\n", &Some((path.clone(), true))).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first\nsecond\n");
+
+        redirect_to_stand_output("reset\n", &Some((path.clone(), false))).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "reset\n");
+
+        let _ = fs::remove_file(&path);
+    }
 }

@@ -44,36 +44,50 @@ fn main() -> Result<(), ShellError> {
 
         let input: ShellInput = str_reconstruct(command);
 
-        if let Err(e) = match_input_cmd(&paths, input) {
-            println!("{}", e);
+        if let Err(e) = match_input_cmd(&paths, &input) {
+            redirect_to_stand_output(format!("{e}\n"), &input.standard_err_file)?;
         }
         io::stdout().flush()?;
         buffer.clear();
     }
 }
 
-fn match_input_cmd(paths: &[PathBuf], input: ShellInput) -> Result<(), ShellError> {
+fn match_input_cmd(paths: &[PathBuf], input: &ShellInput) -> Result<(), ShellError> {
     match input.command.as_str() {
         "type" => {
             run_type(paths, input.args.first().unwrap_or(&input.command));
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
         }
         "echo" => {
-            for str in input.args {
-                redirect_to_stand_output(str, &input.standard_output_file)?;
+            let mut output = input.args.concat();
+            output.push('\n');
+            redirect_to_stand_output(output, &input.standard_output_file)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
             }
-            redirect_to_stand_output("\n", &input.standard_output_file)?;
         }
         "pwd" => {
             run_pwd()?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
         }
         "cd" => {
             run_cd(input.args.first().map(String::as_str))?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
         }
         "cat" => {
-            run_cat(input)?;
+            run_cat(&input)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
         }
         _ => {
-            run_executable(paths, input)?;
+            run_executable(paths, &input)?;
         }
     }
     Ok(())
