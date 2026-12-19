@@ -33,11 +33,12 @@ const EXIT: &str = "exit";
 
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut rl = Editor::new()?;
-    rl.set_helper(Some(CommandCompleter));
     let paths: Vec<PathBuf> = env::var_os("PATH")
         .map(|paths| env::split_paths(&paths).collect())
         .unwrap_or_default();
+    
+    let mut rl = Editor::new()?;
+    rl.set_helper(Some(CommandCompleter{path: paths.clone()}));
 
     loop {
         let Some(line) = print_dollar(&mut rl)? else {

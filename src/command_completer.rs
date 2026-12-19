@@ -1,18 +1,20 @@
+use codecrafters_shell::find_executable_in_paths;
 use rustyline::completion::{Completer, Pair};
-use rustyline::{Context, Helper, Result};
 use rustyline::highlight::Highlighter;
 use rustyline::hint::Hinter;
 use rustyline::validate::Validator;
+use rustyline::{Context, Helper, Result};
+use std::path::PathBuf;
 
-pub(crate) struct CommandCompleter;
+pub(crate) struct CommandCompleter {
+    pub(crate) path: Vec<PathBuf>,
+}
 
 impl Helper for CommandCompleter {}
 impl Highlighter for CommandCompleter {}
 impl Hinter for CommandCompleter { type Hint = String; }
 
-impl Validator for CommandCompleter {
-    
-}
+impl Validator for CommandCompleter {}
 
 impl Completer for CommandCompleter {
     type Candidate = Pair;
@@ -40,6 +42,16 @@ impl Completer for CommandCompleter {
                 replacement: format!("{} ", cmd), // adds trailing space upon completion
             })
             .collect();
+
+        if matches.is_empty() {
+            let cmd = find_executable_in_paths(&self.path, up_to_cursor);
+            if let Some(commands) = cmd {
+                return Ok((0, commands.iter().map(|x| Pair {
+                    display: x.to_string(),
+                    replacement: format!("{} ", x),
+                }).collect()));
+            }
+        }
 
         Ok((0, matches))
     }

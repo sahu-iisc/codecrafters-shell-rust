@@ -231,6 +231,27 @@ pub fn find_file_in_paths(paths: &[PathBuf], target_file: &str) -> Option<PathBu
     None
 }
 
+pub fn find_executable_in_paths(paths: &[PathBuf], partial_cmd: &str) -> Option<Vec<String>> {
+    let mut data = Vec::new();
+    for dir in paths {
+        if dir.is_dir() {
+            for entry in fs::read_dir(dir).unwrap() {
+                if entry.is_ok() {
+                    let entry = entry.unwrap();
+                    let path = entry.path();
+                    if path.is_file() && path.file_name().unwrap().to_str().unwrap().starts_with(partial_cmd) {
+                        data.push(path.file_name().unwrap().to_str().unwrap().to_string());
+                    }
+                }
+            }
+        }
+    }
+    if data.is_empty() {
+        return None;
+    }
+    Some(data)
+}
+
 pub fn is_executable(path: &Path) -> bool {
     // 1. Ensure it exists and is a file (not a directory)
     let Ok(metadata) = fs::metadata(path) else {
