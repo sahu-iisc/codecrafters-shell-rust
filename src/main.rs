@@ -9,9 +9,9 @@ use crate::executable::run_executable;
 use crate::pwd::run_pwd;
 use crate::type_cmd::run_type;
 use codecrafters_shell::{ShellError, ShellInput, redirect_to_stand_output, str_reconstruct};
-use rustyline::Editor;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
+use rustyline::{CompletionType, Config, Editor};
 use std::env;
 use std::error::Error;
 use std::io::{self, Write};
@@ -36,9 +36,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let paths: Vec<PathBuf> = env::var_os("PATH")
         .map(|paths| env::split_paths(&paths).collect())
         .unwrap_or_default();
-    
-    let mut rl = Editor::new()?;
-    rl.set_helper(Some(CommandCompleter{path: paths.clone()}));
+
+    let config = Config::builder()
+        .completion_type(CompletionType::List)
+        .build();
+
+    let mut rl = Editor::with_config(config)?;
+    rl.set_helper(Some(CommandCompleter { path: paths.clone() }));
 
     loop {
         let Some(line) = print_dollar(&mut rl)? else {

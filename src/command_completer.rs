@@ -12,19 +12,21 @@ pub(crate) struct CommandCompleter {
 
 impl Helper for CommandCompleter {}
 impl Highlighter for CommandCompleter {}
-impl Hinter for CommandCompleter { type Hint = String; }
+impl Hinter for CommandCompleter {
+    type Hint = String;
+}
 
 impl Validator for CommandCompleter {}
 
 impl Completer for CommandCompleter {
-    type Candidate = Pair;
+    type Candidate = String;
 
     fn complete(
         &self,
         line: &str,
         pos: usize,
         _ctx: &Context<'_>,
-    ) -> Result<(usize, Vec<Pair>)> {
+    ) -> Result<(usize, Vec<String>)> {
         let up_to_cursor = &line[..pos];
 
         // Only complete the first word (stop once a space is typed)
@@ -34,22 +36,16 @@ impl Completer for CommandCompleter {
 
         let commands = ["echo", "exit"];
 
-        let matches: Vec<Pair> = commands
+        let matches: Vec<String> = commands
             .iter()
             .filter(|cmd| cmd.starts_with(up_to_cursor))
-            .map(|&cmd| Pair {
-                display: cmd.to_string(),
-                replacement: format!("{} ", cmd), // adds trailing space upon completion
-            })
+            .map(|&cmd| format!("{} ", cmd)) // adds trailing space upon completion
             .collect();
 
         if matches.is_empty() {
             let cmd = find_executable_in_paths(&self.path, up_to_cursor);
             if let Some(commands) = cmd {
-                return Ok((0, commands.iter().map(|x| Pair {
-                    display: x.to_string(),
-                    replacement: format!("{} ", x),
-                }).collect()));
+                return Ok((0, commands.iter().map(|x| format!("{} ", x)).collect()));
             }
         }
 

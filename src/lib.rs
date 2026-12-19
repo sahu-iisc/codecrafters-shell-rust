@@ -249,6 +249,7 @@ pub fn find_executable_in_paths(paths: &[PathBuf], partial_cmd: &str) -> Option<
     if data.is_empty() {
         return None;
     }
+    data.sort();
     Some(data)
 }
 
