@@ -4,11 +4,16 @@
 
 use crate::cat::run_cat;
 use crate::cd::run_cd;
+use crate::command_completer::CommandCompleter;
 use crate::executable::run_executable;
 use crate::pwd::run_pwd;
 use crate::type_cmd::run_type;
 use codecrafters_shell::{ShellError, ShellInput, redirect_to_stand_output, str_reconstruct};
+use rustyline::Editor;
+use rustyline::error::ReadlineError;
+use rustyline::history::DefaultHistory;
 use std::env;
+use std::error::Error;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -22,22 +27,24 @@ mod type_cmd;
 
 mod executable;
 
+mod command_completer;
+
 const EXIT: &str = "exit";
 
 
-fn main() -> Result<(), ShellError> {
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut rl = Editor::new()?;
+    rl.set_helper(Some(CommandCompleter));
     let paths: Vec<PathBuf> = env::var_os("PATH")
         .map(|paths| env::split_paths(&paths).collect())
         .unwrap_or_default();
 
-    let mut buffer = String::new();
-
     loop {
-        if print_dollar(&mut buffer)? == 0 {
+        let Some(line) = print_dollar(&mut rl)? else {
             return Ok(());
-        }
+        };
 
-        let command = buffer.trim();
+        let command = line.trim();
         if command == EXIT {
             return Ok(());
         }
@@ -48,7 +55,6 @@ fn main() -> Result<(), ShellError> {
             redirect_to_stand_output(format!("{e}\n"), &input.standard_err_file)?;
         }
         io::stdout().flush()?;
-        buffer.clear();
     }
 }
 
@@ -93,8 +99,15 @@ fn match_input_cmd(paths: &[PathBuf], input: &ShellInput) -> Result<(), ShellErr
     Ok(())
 }
 
-fn print_dollar(buffer: &mut String) -> Result<usize, ShellError> {
-    print!("$ ");
-    io::stdout().flush()?;
-    Ok(io::stdin().read_line(buffer)?)
+fn print_dollar(
+    rl: &mut Editor<CommandCompleter, DefaultHistory>,
+) -> Result<Option<String>, ReadlineError> {
+    loop {
+        match rl.readline("$ ") {
+            Ok(line) => return Ok(Some(line)),
+            Err(ReadlineError::Interrupted) => continue,
+            Err(ReadlineError::Eof) => return Ok(None),
+            Err(err) => return Err(err),
+        }
+    }
 }
