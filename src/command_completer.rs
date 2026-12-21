@@ -64,7 +64,7 @@ fn file_dir_completion(start_index: usize, path: &str) -> Result<(usize, Vec<Str
             let cmd = find_executable_in_paths(&[PathBuf::new().join(dir)], &path[index + 1..]);
             if let Some(commands) = cmd {
                 if commands.len() == 1 && !commands.get(0).unwrap().contains('.') {
-                    return Ok((index + 1, commands.iter().map(|x| format!("{}/", x)).collect()));
+                    return Ok((index + 1, commands.iter().map(|x| format!("{}", x)).collect()));
                 }
                 return Ok((index + 1, commands.iter().map(|x| format!("{} ", x)).collect()));
             }
@@ -74,7 +74,7 @@ fn file_dir_completion(start_index: usize, path: &str) -> Result<(usize, Vec<Str
             let cmd = find_executable_in_paths(&[PathBuf::new().join(pwd)], &path[start_index..]);
             if let Some(commands) = cmd {
                 if commands.len() == 1 && !commands.get(0).unwrap().contains('.') {
-                    return Ok((start_index, commands.iter().map(|x| format!("{}/", x)).collect()));
+                    return Ok((start_index, commands.iter().map(|x| format!("{}", x)).collect()));
                 }
                 return Ok((start_index, commands.iter().map(|x| format!("{} ", x)).collect()));
             }

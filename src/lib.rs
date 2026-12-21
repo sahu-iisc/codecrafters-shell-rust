@@ -1,3 +1,4 @@
+use std::fmt::format;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -239,9 +240,12 @@ pub fn find_executable_in_paths(paths: &[PathBuf], partial_cmd: &str) -> Option<
                 if entry.is_ok() {
                     let entry = entry.unwrap();
                     let path = entry.path();
-                    if (path.is_file() || path.is_dir())
+                    if (path.is_file())
                         && path.file_name().unwrap().to_str().unwrap().starts_with(partial_cmd) {
                         data.push(path.file_name().unwrap().to_str().unwrap().to_string());
+                    } else if (path.is_dir())
+                        && path.file_name().unwrap().to_str().unwrap().starts_with(partial_cmd) {
+                        data.push(format!("{}/", path.file_name().unwrap().to_str().unwrap()));
                     }
                 }
             }
