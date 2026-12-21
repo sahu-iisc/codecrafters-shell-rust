@@ -239,7 +239,8 @@ pub fn find_executable_in_paths(paths: &[PathBuf], partial_cmd: &str) -> Option<
                 if entry.is_ok() {
                     let entry = entry.unwrap();
                     let path = entry.path();
-                    if path.is_file() && path.file_name().unwrap().to_str().unwrap().starts_with(partial_cmd) {
+                    if (path.is_file() || path.is_dir())
+                        && path.file_name().unwrap().to_str().unwrap().starts_with(partial_cmd) {
                         data.push(path.file_name().unwrap().to_str().unwrap().to_string());
                     }
                 }
