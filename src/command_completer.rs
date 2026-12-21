@@ -60,8 +60,8 @@ fn file_dir_completion(start_index: usize, path: &str) -> Result<(usize, Vec<Str
 
     match pos_last_back_slash {
         Some(index) => {
-            let path = &path[start_index..index];
-            let cmd = find_executable_in_paths(&[PathBuf::new().join(path)], &path[index + 1..]);
+            let dir = &path[start_index..index];
+            let cmd = find_executable_in_paths(&[PathBuf::new().join(dir)], &path[index + 1..]);
             if let Some(commands) = cmd {
                 return Ok((index + 1, commands.iter().map(|x| format!("{} ", x)).collect()));
             }
