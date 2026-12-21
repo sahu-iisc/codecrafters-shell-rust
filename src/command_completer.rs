@@ -56,25 +56,24 @@ impl Completer for CommandCompleter {
 
 fn file_dir_completion(start_index: usize, path: &str) -> Result<(usize, Vec<String>)> {
     //find the last back-slash
-    let pos_last_back_slash = path.rfind('/');
-
+    let pos_last_back_slash = path[start_index..].rfind('/');
     match pos_last_back_slash {
         Some(index) => {
-            let dir = &path[start_index..index];
-            let cmd = find_executable_in_paths(&[PathBuf::new().join(dir)], &path[index + 1..]);
+            let dir = &path[start_index..(start_index + index)];
+            let cmd = find_executable_in_paths(&[PathBuf::new().join(dir)], &path[(start_index + index + 1)..]);
             if let Some(commands) = cmd {
-                if commands.len() == 1 && !commands.get(0).unwrap().contains('.') {
-                    return Ok((index + 1, commands.iter().map(|x| format!("{}", x)).collect()));
+                if commands.len() == 1 && !commands.first().unwrap().contains('.') {
+                    return Ok((start_index + index + 1, commands.iter().map(|x| x.to_string()).collect()));
                 }
-                return Ok((index + 1, commands.iter().map(|x| format!("{} ", x)).collect()));
+                return Ok((start_index + index + 1, commands.iter().map(|x| format!("{} ", x)).collect()));
             }
         }
         None => {
             let pwd = std::env::current_dir()?;
             let cmd = find_executable_in_paths(&[PathBuf::new().join(pwd)], &path[start_index..]);
             if let Some(commands) = cmd {
-                if commands.len() == 1 && !commands.get(0).unwrap().contains('.') {
-                    return Ok((start_index, commands.iter().map(|x| format!("{}", x)).collect()));
+                if commands.len() == 1 && !commands.first().unwrap().contains('.') {
+                    return Ok((start_index, commands.iter().map(|x| x.to_string()).collect()));
                 }
                 return Ok((start_index, commands.iter().map(|x| format!("{} ", x)).collect()));
             }
