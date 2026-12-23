@@ -97,6 +97,9 @@ fn match_input_cmd(paths: &[PathBuf], input: &ShellInput) -> Result<(), ShellErr
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        "complete" => {
+            redirect_to_stand_output(String::from("complete is a shell builtin\n"), &input.standard_output_file)?;
+        }
         _ => {
             run_executable(paths, &input)?;
         }
