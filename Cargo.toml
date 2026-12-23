@@ -10,3 +10,4 @@ rust-version = "1.96"
 # helps manage buffers
 thiserror = "1.0.38"                             # error handling
 rustyline = "19.0.0"
+once_cell = "1.21.4"
