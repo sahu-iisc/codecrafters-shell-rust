@@ -16,6 +16,7 @@ use std::env;
 use std::error::Error;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use crate::complete::run_complete;
 
 mod pwd;
 mod cd;
@@ -28,6 +29,8 @@ mod type_cmd;
 mod executable;
 
 mod command_completer;
+
+mod complete;
 
 const EXIT: &str = "exit";
 
@@ -98,7 +101,10 @@ fn match_input_cmd(paths: &[PathBuf], input: &ShellInput) -> Result<(), ShellErr
             }
         }
         "complete" => {
-            redirect_to_stand_output(String::from("complete is a shell builtin\n"), &input.standard_output_file)?;
+            run_complete(&input)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
         }
         _ => {
             run_executable(paths, &input)?;

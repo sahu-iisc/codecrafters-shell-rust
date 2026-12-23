@@ -1,3 +1,4 @@
+use std::fmt::{Debug, Formatter};
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -21,6 +22,9 @@ pub enum ShellError {
     #[error("cd: missing argument")]
     MissingCdArgument,
 
+    #[error("complete: {0}: no completion specification")]
+    MissingCompleteArgument(String),
+
     #[error("{message}")]
     ExecutableFailed { message: String },
 
@@ -35,6 +39,17 @@ pub struct ShellInput {
     pub standard_output_file: Option<(PathBuf, bool)>,
     /// `(path, append)`: `true` for `2>>` (append), `false` for `2>` (overwrite)
     pub standard_err_file: Option<(PathBuf, bool)>,
+}
+
+impl Debug for ShellInput {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShellInput")
+            .field("command", &self.command)
+            .field("args", &self.args)
+            .field("standard_output_file", &self.standard_output_file)
+            .field("standard_err_file", &self.standard_err_file)
+            .finish()
+    }
 }
 
 struct Builder {
