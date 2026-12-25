@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 pub fn run_type(paths: &[PathBuf], state: &ShellCommand) {
     match state {
-        ShellCommand::Echo | ShellCommand::Exit | ShellCommand::Type | ShellCommand::Pwd | ShellCommand::Cd | ShellCommand::Complete => {
+        ShellCommand::Echo | ShellCommand::Exit | ShellCommand::Type | ShellCommand::Pwd | ShellCommand::Cd | ShellCommand::Complete | ShellCommand::Jobs => {
             println!("{} is a shell builtin", state)
         }
         _ => {

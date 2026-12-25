@@ -296,6 +296,7 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
         ShellCommand::Executable(_) => {
             run_executable(paths, input)?;
         }
+        ShellCommand::Jobs => {}
         ShellCommand::Exit => {}
     }
     Ok(())

@@ -11,6 +11,7 @@ pub enum ShellCommand {
     Echo,
     Executable(String),
     Exit,
+    Jobs,
 }
 
 impl ShellCommand {
@@ -23,6 +24,7 @@ impl ShellCommand {
             "pwd" => ShellCommand::Pwd,
             "echo" => ShellCommand::Echo,
             "exit" => ShellCommand::Exit,
+            "jobs" => ShellCommand::Jobs,
             other => ShellCommand::Executable(other.to_string()),
         }
     }
@@ -36,6 +38,7 @@ impl ShellCommand {
             ShellCommand::Pwd => "pwd",
             ShellCommand::Echo => "echo",
             ShellCommand::Exit => "exit",
+            ShellCommand::Jobs => "jobs",
             ShellCommand::Executable(name) => name.as_str(),
         }
     }
