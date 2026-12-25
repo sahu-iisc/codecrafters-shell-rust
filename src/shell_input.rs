@@ -43,6 +43,8 @@ impl ShellCommand {
         }
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundTask(pub bool);
 
 impl Display for ShellCommand {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -57,6 +59,7 @@ pub struct ShellInput {
     pub standard_output_file: Option<(PathBuf, bool)>,
     /// `(path, append)`: `true` for `2>>` (append), `false` for `2>` (overwrite)
     pub standard_err_file: Option<(PathBuf, bool)>,
+    pub background: BackgroundTask,
 }
 
 impl Debug for ShellInput {
@@ -66,6 +69,7 @@ impl Debug for ShellInput {
             .field("args", &self.args)
             .field("standard_output_file", &self.standard_output_file)
             .field("standard_err_file", &self.standard_err_file)
+            .field("background", &self.background)
             .finish()
     }
 }
@@ -75,6 +79,7 @@ pub struct Builder {
     pub args: Vec<String>,
     standard_output_file: Option<(PathBuf, bool)>,
     standard_err_file: Option<(PathBuf, bool)>,
+    pub(crate) background: BackgroundTask,
 }
 
 impl Builder {
@@ -84,6 +89,7 @@ impl Builder {
             args: Vec::new(),
             standard_output_file: None,
             standard_err_file: None,
+            background: BackgroundTask(false),
         }
     }
 
@@ -103,6 +109,7 @@ impl Builder {
             args: self.args.clone(),
             standard_output_file: self.standard_output_file.clone(),
             standard_err_file: self.standard_err_file.clone(),
+            background: self.background.clone(),
         }
     }
 }

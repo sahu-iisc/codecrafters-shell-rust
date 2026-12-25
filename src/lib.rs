@@ -3,7 +3,7 @@ mod shell_error;
 
 mod command;
 pub use crate::shell_error::ShellError;
-pub use crate::shell_input::{Builder, ShellInput, ShellCommand};
+pub use crate::shell_input::{Builder, ShellInput, ShellCommand, BackgroundTask};
 use crate::command::cat::run_cat;
 use crate::command::cd::run_cd;
 use crate::command::cmd::run_type;
@@ -47,6 +47,7 @@ pub fn str_reconstruct(s: &str) -> ShellInput {
     if new_s.len() == 1 {
         return Builder::new(new_s[0].clone()).build();
     }
+
 
     form_shell_input(&new_s)
 }
@@ -123,7 +124,9 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
             }
         }
     }
-
+    if new_s[new_s.len() - 1] == "&" {
+        builder.background = BackgroundTask(true);
+    }
     builder.build()
 }
 

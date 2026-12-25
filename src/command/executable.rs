@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 pub fn run_executable(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
-    if !input.args.is_empty() && input.args.last().unwrap() == "&" {
+
+    if input.background.0 {
         input.args.pop();
         return run_background_executable(input);
     }
@@ -41,11 +42,11 @@ pub fn run_executable(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), S
     }
 }
 
-fn run_background_executable(shell_input: &mut ShellInput) -> Result<(), ShellError> {
+pub fn run_background_executable(shell_input: &mut ShellInput) -> Result<(), ShellError> {
     let output = Command::new(shell_input.command.as_str())
         .args(shell_input.args.iter().filter(|arg| !arg.trim().is_empty()))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::inherit())
         .stderr(Stdio::null())
         .spawn()?;
     println!("[1] {}", output.id());

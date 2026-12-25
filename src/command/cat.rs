@@ -1,8 +1,12 @@
-use crate::{redirect_to_stand_output, ShellError, ShellInput};
+use crate::command::executable::run_background_executable;
+use crate::{ShellError, ShellInput, redirect_to_stand_output};
 use std::io::Write;
 use std::{fs, io};
 
 pub fn run_cat(input: &mut ShellInput) -> Result<(), ShellError> {
+    if input.background.0 {
+        return run_background_executable(input);
+    }
     let mut target = input.standard_output_file.take();
     for file_path in input.args.iter() {
         let file_path = file_path.trim();
