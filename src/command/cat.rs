@@ -1,7 +1,8 @@
-use crate::command::executable::run_background_executable;
+
 use crate::{ShellError, ShellInput, redirect_to_stand_output};
 use std::io::Write;
 use std::{fs, io};
+use crate::command::job::run_background_executable;
 
 pub fn run_cat(input: &mut ShellInput) -> Result<(), ShellError> {
     if input.background.0 {

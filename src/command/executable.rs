@@ -1,9 +1,9 @@
+use crate::command::job::run_background_executable;
 use crate::{ShellError, ShellInput, find_file_in_paths, redirect_to_stand_output};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 pub fn run_executable(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
-
     if input.background.0 {
         input.args.pop();
         return run_background_executable(input);
@@ -40,15 +40,4 @@ pub fn run_executable(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), S
             Err(ShellError::ExecutableFailed { message })
         }
     }
-}
-
-pub fn run_background_executable(shell_input: &mut ShellInput) -> Result<(), ShellError> {
-    let output = Command::new(shell_input.command.as_str())
-        .args(shell_input.args.iter().filter(|arg| !arg.trim().is_empty()))
-        .stdin(Stdio::null())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::null())
-        .spawn()?;
-    println!("[1] {}", output.id());
-    Ok(())
 }
