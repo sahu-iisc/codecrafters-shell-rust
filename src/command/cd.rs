@@ -1,6 +1,6 @@
-use codecrafters_shell::ShellError;
 use std::env;
 use std::path::Path;
+use crate::ShellError;
 
 pub fn run_cd(target_file: Option<&str>) -> Result<(), ShellError> {
     let Some(target_file) = target_file else {

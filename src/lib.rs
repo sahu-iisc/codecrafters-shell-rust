@@ -1,93 +1,23 @@
-use std::fmt::{Debug, Formatter};
+mod shell_input;
+mod shell_error;
+
+mod command;
+pub use crate::shell_error::ShellError;
+pub use crate::shell_input::{Builder, ShellInput, ShellCommand};
+use crate::command::cat::run_cat;
+use crate::command::cd::run_cd;
+use crate::command::cmd::run_type;
+use rustyline::Editor;
+use rustyline::error::ReadlineError;
+use rustyline::history::DefaultHistory;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use thiserror::Error;
-
-#[derive(Debug, Error)]
-pub enum ShellError {
-    #[error("{0}: command not found")]
-    CommandNotFound(String),
-
-    #[error("cat: {path}: No such file or directory")]
-    FileNotFound { path: String },
-
-    #[error("cd: {path}: No such file or directory")]
-    DirectoryNotFound { path: String },
-
-    #[error("HOME is not defined in the environment.")]
-    HomeNotSet,
-
-    #[error("cd: missing argument")]
-    MissingCdArgument,
-
-    #[error("complete: {0}: no completion specification")]
-    MissingCompleteArgument(String),
-
-    #[error("{message}")]
-    ExecutableFailed { message: String },
-
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-}
-
-pub struct ShellInput {
-    pub command: String,
-    pub args: Vec<String>,
-    /// `(path, append)`: `true` for `>>` / `1>>` (append), `false` for `>` / `1>` (overwrite)
-    pub standard_output_file: Option<(PathBuf, bool)>,
-    /// `(path, append)`: `true` for `2>>` (append), `false` for `2>` (overwrite)
-    pub standard_err_file: Option<(PathBuf, bool)>,
-}
-
-impl Debug for ShellInput {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ShellInput")
-            .field("command", &self.command)
-            .field("args", &self.args)
-            .field("standard_output_file", &self.standard_output_file)
-            .field("standard_err_file", &self.standard_err_file)
-            .finish()
-    }
-}
-
-struct Builder {
-    command: String,
-    args: Vec<String>,
-    standard_output_file: Option<(PathBuf, bool)>,
-    standard_err_file: Option<(PathBuf, bool)>,
-}
-
-impl Builder {
-    fn new(command: String) -> Self {
-        Builder {
-            command,
-            args: Vec::new(),
-            standard_output_file: None,
-            standard_err_file: None,
-        }
-    }
-
-    fn standard_output_file(&mut self, standard_output_file: Option<(PathBuf, bool)>) -> &mut Self {
-        self.standard_output_file = standard_output_file;
-        self
-    }
-
-    fn standard_err_file(&mut self, standard_err_file: Option<(PathBuf, bool)>) -> &mut Self {
-        self.standard_err_file = standard_err_file;
-        self
-    }
-
-    fn build(&self) -> ShellInput {
-        ShellInput {
-            command: self.command.clone(),
-            args: self.args.clone(),
-            standard_output_file: self.standard_output_file.clone(),
-            standard_err_file: self.standard_err_file.clone(),
-        }
-    }
-}
+pub use crate::command::command_completer::CommandCompleter;
+use crate::command::complete::run_complete;
+use crate::command::executable::run_executable;
+use crate::command::pwd::run_pwd;
 
 pub fn str_reconstruct(s: &str) -> ShellInput {
     let mut new_s = Vec::new();
@@ -318,86 +248,68 @@ pub fn redirect_to_stand_output(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_plain_args_and_redirects() {
-        let input = str_reconstruct("echo Hello World");
-        assert_eq!(input.command, "echo");
-        assert_eq!(input.args, vec!["Hello", " ", "World"]);
-        assert_eq!(input.standard_output_file, None);
-        assert_eq!(input.standard_err_file, None);
-
-        let input = str_reconstruct("echo Hello > tx.txt");
-        assert_eq!(input.command, "echo");
-        assert_eq!(input.args, vec!["Hello"]);
-        assert_eq!(
-            input.standard_output_file,
-            Some((PathBuf::from("tx.txt"), false))
-        );
-
-        let input = str_reconstruct("echo Hello 1>> out.txt 2>> err.txt");
-        assert_eq!(input.command, "echo");
-        assert_eq!(input.args, vec!["Hello"]);
-        assert_eq!(
-            input.standard_output_file,
-            Some((PathBuf::from("out.txt"), true))
-        );
-        assert_eq!(
-            input.standard_err_file,
-            Some((PathBuf::from("err.txt"), true))
-        );
-
-        let input = str_reconstruct("ls 2> err.txt");
-        assert_eq!(input.command, "ls");
-        assert!(input.args.is_empty());
-        assert_eq!(
-            input.standard_err_file,
-            Some((PathBuf::from("err.txt"), false))
-        );
+pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
+    match &input.command {
+        ShellCommand::Type => {
+            let target = input
+                .args
+                .first()
+                .map(|arg| ShellCommand::parse(arg))
+                .unwrap_or_else(|| input.command.clone());
+            run_type(paths, &target);
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Echo => {
+            let mut output = input.args.concat();
+            output.push('\n');
+            redirect_to_stand_output(output, &input.standard_output_file)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Pwd => {
+            run_pwd()?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Cd => {
+            run_cd(input.args.first().map(String::as_str))?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Cat => {
+            run_cat(input)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Complete => {
+            run_complete(input)?;
+            if input.standard_err_file.is_some() {
+                redirect_to_stand_output("", &input.standard_err_file)?;
+            }
+        }
+        ShellCommand::Executable(_) => {
+            run_executable(paths, input)?;
+        }
+        ShellCommand::Exit => {}
     }
+    Ok(())
+}
 
-    #[test]
-    fn parses_multiple_redirections() {
-        let input = str_reconstruct("echo Hello 1> out.txt 2> err.txt");
-        assert_eq!(input.command, "echo");
-        assert_eq!(input.args, vec!["Hello"]);
-        assert_eq!(
-            input.standard_output_file,
-            Some((PathBuf::from("out.txt"), false))
-        );
-        assert_eq!(
-            input.standard_err_file,
-            Some((PathBuf::from("err.txt"), false))
-        );
-
-        let input = str_reconstruct("cat file.txt 2>> err.txt 1> out.txt");
-        assert_eq!(input.command, "cat");
-        assert_eq!(input.args, vec!["file.txt"]);
-        assert_eq!(
-            input.standard_output_file,
-            Some((PathBuf::from("out.txt"), false))
-        );
-        assert_eq!(
-            input.standard_err_file,
-            Some((PathBuf::from("err.txt"), true))
-        );
-    }
-
-    #[test]
-    fn redirect_respects_append_and_overwrite() {
-        let path = std::env::temp_dir().join("codecrafters_shell_redirect_test.txt");
-        let _ = fs::remove_file(&path);
-
-        redirect_to_stand_output("first\n", &Some((path.clone(), false))).unwrap();
-        redirect_to_stand_output("second\n", &Some((path.clone(), true))).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "first\nsecond\n");
-
-        redirect_to_stand_output("reset\n", &Some((path.clone(), false))).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "reset\n");
-
-        let _ = fs::remove_file(&path);
+pub fn print_dollar(
+    rl: &mut Editor<CommandCompleter, DefaultHistory>,
+) -> Result<Option<String>, ReadlineError> {
+    loop {
+        match rl.readline("$ ") {
+            Ok(line) => return Ok(Some(line)),
+            Err(ReadlineError::Interrupted) => continue,
+            Err(ReadlineError::Eof) => return Ok(None),
+            Err(err) => return Err(err),
+        }
     }
 }

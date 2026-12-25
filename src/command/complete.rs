@@ -1,11 +1,11 @@
-use codecrafters_shell::{ShellError, ShellInput};
+use crate::{ShellError, ShellInput};
 use once_cell::unsync::Lazy;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 
 thread_local! {
-    static CONFIG: Lazy<RefCell<HashMap<String, String>>> = Lazy::new(|| {
+    pub static CONFIG: Lazy<RefCell<HashMap<String, String>>> = Lazy::new(|| {
         let map = HashMap::new();
         RefCell::new(map)
     });

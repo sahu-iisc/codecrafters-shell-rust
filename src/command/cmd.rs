@@ -1,13 +1,13 @@
-use codecrafters_shell::find_file_in_paths;
+use crate::{find_file_in_paths, ShellCommand};
 use std::path::PathBuf;
 
-pub fn run_type(paths: &[PathBuf], state: &str) {
+pub fn run_type(paths: &[PathBuf], state: &ShellCommand) {
     match state {
-        "echo" | "exit" | "type" | "pwd" | "cd" | "complete" => {
+        ShellCommand::Echo | ShellCommand::Exit | ShellCommand::Type | ShellCommand::Pwd | ShellCommand::Cd | ShellCommand::Complete => {
             println!("{} is a shell builtin", state)
         }
         _ => {
-            match find_file_in_paths(paths, state) {
+            match find_file_in_paths(paths, state.as_str()) {
                 Some(path) => {
                     println!("{} is {}", state, path.display());
                 }

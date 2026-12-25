@@ -1,13 +1,14 @@
-use codecrafters_shell::{ShellError, ShellInput, find_file_in_paths, redirect_to_stand_output};
+use crate::{find_file_in_paths, redirect_to_stand_output, ShellError, ShellInput};
 use std::path::PathBuf;
 use std::process::Command;
 
 pub fn run_executable(paths: &[PathBuf], input: &ShellInput) -> Result<(), ShellError> {
-    let Some(_path) = find_file_in_paths(paths, &input.command) else {
-        return Err(ShellError::CommandNotFound(input.command.clone()));
+    let command_name = input.command.as_str();
+    let Some(_path) = find_file_in_paths(paths, command_name) else {
+        return Err(ShellError::CommandNotFound(command_name.to_string()));
     };
 
-    let output = Command::new(&input.command)
+    let output = Command::new(command_name)
         .args(input.args.iter().filter(|arg| !arg.trim().is_empty()))
         .output()?;
 
