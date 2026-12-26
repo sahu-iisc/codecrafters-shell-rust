@@ -305,7 +305,7 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
             run_jobs(input)?;
         }
         ShellCommand::History => {
-            load_history();
+            load_history(input.args.first());
         }
         ShellCommand::Exit => {}
     }

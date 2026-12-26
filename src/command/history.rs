@@ -29,11 +29,19 @@ pub fn save_history(input: &str) {
     });
 }
 
-pub fn load_history() {
+pub fn load_history(n: Option<&String>) {
     let mut output = String::new();
+    let skip_number = n.map(|n| n.parse::<usize>().unwrap_or(0)).unwrap_or(0);
+    let mut start_index = 0;
+
     HISTORY.with(|history| {
-        history.borrow().iter().enumerate().for_each(|(index, history)| {
-            let _ = writeln!(output, "    {} {}", index + 1, history);
+        let len = history.borrow().len();
+        if skip_number > 0 {
+            start_index = len - skip_number;
+        }
+        history.borrow().iter().skip(start_index).for_each(|history| {
+            let _ = writeln!(output, "    {} {}", start_index, history);
+            start_index += 1;
         });
     });
     if !output.is_empty() {
