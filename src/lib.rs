@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 pub use crate::command::command_completer::CommandCompleter;
 use crate::command::complete::run_complete;
 use crate::command::executable::run_executable;
-use crate::command::job::run_jobs;
+pub use crate::command::job::{run_jobs, check_background_jobs_status};
 use crate::command::pwd::run_pwd;
 
 pub fn str_reconstruct(s: &str) -> ShellInput {

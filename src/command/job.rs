@@ -1,7 +1,8 @@
 use crate::{ShellError, ShellInput, redirect_to_stand_output};
 use once_cell::sync::Lazy;
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 use std::fmt::Write as _;
+use std::io::{self, Write as _};
 use std::process::{Child, Command, Stdio};
 
 thread_local! {
@@ -16,39 +17,30 @@ thread_local! {
     });
 }
 
+pub fn check_background_jobs_status() {
+    let mut output = String::new();
+    CONFIG.with(|config| {
+        let mut jobs = config.borrow_mut();
+        check_finish_job(&mut jobs);
+        display_jobs(&mut output, &mut jobs, false);
+        if jobs.is_empty() {
+            INDEX.with(|index| *index.borrow_mut() = 0);
+        }
+    });
+    if !output.is_empty() {
+        redirect_to_stand_output(&output, &None).expect("Something Went Wrong");
+        let _ = io::stdout().flush();
+    }
+}
+
 pub fn run_jobs(input: &mut ShellInput) -> Result<(), ShellError> {
     let mut output = String::new();
 
     CONFIG.with(|config| {
         let mut jobs = config.borrow_mut();
 
-        for job in jobs.iter_mut() {
-            if matches!(job.status, JobStatus::Running)
-                && matches!(job.child.try_wait(), Ok(Some(_)))
-            {
-                job.status = JobStatus::Finished;
-            }
-        }
-
-        let len = jobs.len();
-        for (idx, job) in jobs.iter().enumerate() {
-            let marker = if idx + 1 == len {
-                '+'
-            } else if idx + 2 == len {
-                '-'
-            } else {
-                ' '
-            };
-
-            let (status, cmd) = match job.status {
-                JobStatus::Running => ("Running", format!("{} &", job.command_line)),
-                JobStatus::Finished => ("Done", job.command_line.clone()),
-            };
-
-            let _ = writeln!(output, "[{}]{}  {:<24}{}", job.job_index, marker, status, cmd);
-        }
-
-        jobs.retain(|job| matches!(job.status, JobStatus::Running));
+        check_finish_job(&mut jobs);
+        display_jobs(&mut output, &mut jobs, true);
         if jobs.is_empty() {
             INDEX.with(|index| *index.borrow_mut() = 0);
         }
@@ -62,6 +54,47 @@ pub fn run_jobs(input: &mut ShellInput) -> Result<(), ShellError> {
     Ok(())
 }
 
+fn display_jobs(output: &mut String, jobs: &mut RefMut<Vec<BackgroundExecutable>>, allow_running_job: bool) {
+    let len = jobs.len();
+    for (idx, job) in jobs.iter().enumerate() {
+        let marker = if idx + 1 == len {
+            '+'
+        } else if idx + 2 == len {
+            '-'
+        } else {
+            ' '
+        };
+
+        let (status, cmd) = match job.status {
+            JobStatus::Running => ("Running", format!("{} &", job.command_line)),
+            JobStatus::Finished => ("Done", job.command_line.clone()),
+        };
+
+        if status == "Running" && !allow_running_job {
+            continue;
+        }
+
+        if allow_running_job {
+            let _ = writeln!(output, "[{}]{}  {:<24}{}", job.job_index, marker, status, cmd);
+        } else {
+            let _ = writeln!(output, "[{}]{}  {:<21}{}", job.job_index, marker, status, cmd);
+        }
+    }
+
+    jobs.retain(|job| matches!(job.status, JobStatus::Running));
+}
+
+fn check_finish_job(jobs: &mut RefMut<Vec<BackgroundExecutable>>) {
+    for job in jobs.iter_mut() {
+        if matches!(job.status, JobStatus::Running)
+            && matches!(job.child.try_wait(), Ok(Some(_)))
+        {
+            job.status = JobStatus::Finished;
+        }
+    }
+}
+
+#[derive(Debug)]
 struct BackgroundExecutable {
     job_index: u32,
     job_id: u32,
@@ -69,6 +102,7 @@ struct BackgroundExecutable {
     status: JobStatus,
     command_line: String,
 }
+#[derive(Debug)]
 
 enum JobStatus {
     Running,

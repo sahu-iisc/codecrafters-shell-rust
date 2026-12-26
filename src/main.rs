@@ -2,9 +2,8 @@
 // #![warn(missing_debug_implementations)]
 // #![warn(missing_docs)]
 
-use codecrafters_shell::{
-    CommandCompleter, ShellCommand, ShellInput, redirect_to_stand_output, str_reconstruct,
-};
+use codecrafters_shell::{check_background_jobs_status, redirect_to_stand_output, str_reconstruct, CommandCompleter, ShellCommand, ShellInput};
+
 use rustyline::{CompletionType, Config, Editor};
 use std::env;
 use std::error::Error;
@@ -25,11 +24,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     rl.set_helper(Some(CommandCompleter { path: paths.clone() }));
 
     loop {
+        check_background_jobs_status();
         let Some(line) = codecrafters_shell::print_dollar(&mut rl)? else {
             return Ok(());
         };
 
         let command = line.trim();
+        if command.is_empty() {
+            continue;
+        }
         let mut input: ShellInput = str_reconstruct(command);
         if input.command == ShellCommand::Exit {
             return Ok(());
