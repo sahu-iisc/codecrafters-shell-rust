@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut rl = Editor::with_config(config)?;
     rl.set_helper(Some(CommandCompleter { path: paths.clone() }));
+    rl.save_history("history.txt")?;
 
     loop {
         check_background_jobs_status();
@@ -35,6 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let mut input: ShellInput = str_reconstruct(command);
         save_history(command);
+        rl.add_history_entry(command)?;
         if input.command == ShellCommand::Exit {
             return Ok(());
         }
