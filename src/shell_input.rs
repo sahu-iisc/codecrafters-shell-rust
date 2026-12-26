@@ -55,6 +55,8 @@ impl Display for ShellCommand {
     }
 }
 
+
+#[derive(Clone)]
 pub struct ShellInput {
     pub command: ShellCommand,
     pub args: Vec<String>,

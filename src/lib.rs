@@ -7,6 +7,7 @@ pub use crate::shell_input::{Builder, ShellInput, ShellCommand, BackgroundTask};
 use crate::command::cat::run_cat;
 use crate::command::cd::run_cd;
 use crate::command::cmd::run_type;
+pub use crate::command::history::{load_history, save_history};
 use rustyline::Editor;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
@@ -304,7 +305,7 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
             run_jobs(input)?;
         }
         ShellCommand::History => {
-            ()
+            load_history();
         }
         ShellCommand::Exit => {}
     }

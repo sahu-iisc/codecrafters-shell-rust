@@ -2,7 +2,7 @@
 // #![warn(missing_debug_implementations)]
 // #![warn(missing_docs)]
 
-use codecrafters_shell::{check_background_jobs_status, redirect_to_stand_output, str_reconstruct, CommandCompleter, ShellCommand, ShellInput};
+use codecrafters_shell::{CommandCompleter, ShellCommand, ShellInput, check_background_jobs_status, redirect_to_stand_output, save_history, str_reconstruct};
 
 use rustyline::{CompletionType, Config, Editor};
 use std::env;
@@ -34,6 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let mut input: ShellInput = str_reconstruct(command);
+        save_history(command);
         if input.command == ShellCommand::Exit {
             return Ok(());
         }

@@ -6,3 +6,4 @@ pub mod command_completer;
 pub mod pwd;
 pub mod executable;
 pub mod job;
+pub mod history;
