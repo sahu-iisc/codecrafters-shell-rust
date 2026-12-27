@@ -26,6 +26,7 @@ struct History {
 struct HistoryCommandArgs {
     read_file: Option<String>,
     limit: Option<usize>,
+    write_file: Option<String>,
 }
 
 impl Display for History {
@@ -54,9 +55,18 @@ pub fn load_history(input: &ShellInput) -> Result<(), ShellError> {
 
     if let Some(file_path) = history_command_args.read_file {
         let entries: Vec<String> = load_history_from_file(file_path.as_ref())?;
-        for entry in entries{
+        for entry in entries {
             save_history(&entry);
         }
+        return Ok(());
+    }
+
+    if let Some(file_path) = history_command_args.write_file {
+        HISTORY.with(|history| {
+            history.borrow().iter().for_each(|entry| {
+                let _ = redirect_to_stand_output(format!("{entry}\n"), &Some((file_path.clone().parse().unwrap(), true)));
+            });
+        });
         return Ok(());
     }
 
@@ -115,6 +125,7 @@ fn parse_history_args(args: &[String]) -> HistoryCommandArgs {
         .filter(|arg| !arg.trim().is_empty());
 
     let mut read_file = None;
+    let mut write_file = None;
     let mut limit = None;
 
     if let Some(arg) = iter.next() {
@@ -124,8 +135,12 @@ fn parse_history_args(args: &[String]) -> HistoryCommandArgs {
             }
         } else if let Ok(n) = arg.parse::<usize>() {
             limit = Some(n);
+        } else if arg == "-w" {
+            if let Some(path) = iter.next() {
+                write_file = Some(path.to_string());
+            }
         }
     }
 
-    HistoryCommandArgs { read_file, limit }
+    HistoryCommandArgs { read_file, write_file, limit }
 }
