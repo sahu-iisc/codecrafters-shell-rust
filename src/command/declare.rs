@@ -100,3 +100,10 @@ fn build_declare_cmd(args: &[String]) -> Result<DeclareCommand, ShellError> {
         load_flag,
     })
 }
+
+pub fn key_is_present_return_value(key: &str) -> Option<String> {
+    STORED_VARIABLES.with(|stored_variables| {
+        let stored_variables = stored_variables.borrow();
+        stored_variables.get(&VariableName(key.to_string())).cloned()
+    })
+}

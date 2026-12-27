@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 pub use crate::command::command_completer::CommandCompleter;
 use crate::command::complete::run_complete;
-use crate::command::declare::load_variable;
+use crate::command::declare::{key_is_present_return_value, load_variable};
 use crate::command::executable::run_executable;
 pub use crate::command::job::{run_jobs, check_background_jobs_status};
 use crate::command::pwd::run_pwd;
@@ -64,7 +64,16 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
     while idx < new_s.len()
         && !matches!(new_s[idx].as_str(), "1>" | ">" | "1>>" | ">>" | "2>" | "2>>")
     {
-        builder.args.push(new_s[idx].clone());
+        if new_s[idx].contains('$') {
+            let replace_str = replace_dollar(&new_s[idx]);
+            if !replace_str.is_empty() {
+                builder.args.push(replace_str);
+            } else if new_s.get(idx + 1).map(String::as_str) == Some(" ") {
+                idx += 1;
+            }
+        } else {
+            builder.args.push(new_s[idx].clone());
+        }
         idx += 1;
     }
 
@@ -328,4 +337,29 @@ pub fn print_dollar(
             Err(err) => return Err(err),
         }
     }
+}
+
+fn replace_dollar(s: &str) -> String {
+    let (str_before_dollar, str_after_dollar) = s.split_once('$').unwrap();
+    let temporary_str: Vec<&str> = str_after_dollar.split('$').collect();
+    let new_array: Vec<String> = temporary_str
+        .iter()
+        .map(|part| {
+            if let Some(rest) = part.strip_prefix('{') {
+                if let Some((var_name, suffix)) = rest.split_once('}') {
+                    return match key_is_present_return_value(var_name) {
+                        Some(val) => format!("{val}{suffix}"),
+                        None => suffix.to_string(),
+                    };
+                }
+                return format!("${part}");
+            }
+
+            if let Some(value) = key_is_present_return_value(part) {
+                return format!("{value}");
+            }
+            format!("")
+        })
+        .collect();
+    format!("{}{}", str_before_dollar, new_array.join(""))
 }
