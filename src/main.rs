@@ -2,14 +2,14 @@
 // #![warn(missing_debug_implementations)]
 // #![warn(missing_docs)]
 
-use codecrafters_shell::{CommandCompleter, ShellCommand, ShellInput, check_background_jobs_status, redirect_to_stand_output, save_history, str_reconstruct};
+use codecrafters_shell::{CommandCompleter, ShellCommand, ShellInput, check_background_jobs_status, redirect_to_stand_output, str_reconstruct};
 
 use rustyline::{CompletionType, Config, Editor};
 use std::env;
 use std::error::Error;
 use std::io::{self, Write};
 use std::path::PathBuf;
-
+use codecrafters_shell::history_command::save_history;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let paths: Vec<PathBuf> = env::var_os("PATH")

@@ -7,7 +7,7 @@ pub use crate::shell_input::{Builder, ShellInput, ShellCommand, BackgroundTask};
 use crate::command::cat::run_cat;
 use crate::command::cd::run_cd;
 use crate::command::cmd::run_type;
-pub use crate::command::history::{load_history, save_history};
+pub use crate::command::history::history_command;
 use rustyline::Editor;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
@@ -20,6 +20,7 @@ use crate::command::complete::run_complete;
 use crate::command::executable::run_executable;
 pub use crate::command::job::{run_jobs, check_background_jobs_status};
 use crate::command::pwd::run_pwd;
+use crate::history_command::load_history;
 
 pub fn str_reconstruct(s: &str) -> ShellInput {
     let mut new_s = Vec::new();
