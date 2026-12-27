@@ -8,3 +8,4 @@ pub mod executable;
 pub mod job;
 
 pub mod history;
+pub mod declare;

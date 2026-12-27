@@ -17,6 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 pub use crate::command::command_completer::CommandCompleter;
 use crate::command::complete::run_complete;
+use crate::command::declare::load_variable;
 use crate::command::executable::run_executable;
 pub use crate::command::job::{run_jobs, check_background_jobs_status};
 use crate::command::pwd::run_pwd;
@@ -309,7 +310,7 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
             load_history(input)?;
         }
         ShellCommand::Declare => {
-            // run_declare(input)?;
+            load_variable(input)?;
         }
         ShellCommand::Exit => {}
     }
