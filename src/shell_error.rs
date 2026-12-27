@@ -23,6 +23,12 @@ pub enum ShellError {
     #[error("{message}")]
     ExecutableFailed { message: String },
 
+    #[error("declare: {0}: not found")]
+    DeclareNotFound(String),
+
+    #[error(r"declare: `{0}={1}': not a valid identifier")]
+    InvalidName(String, String),
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

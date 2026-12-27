@@ -1,3 +1,4 @@
+use crate::ShellError::InvalidName;
 use crate::{ShellError, ShellInput, redirect_to_stand_output};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,7 +21,7 @@ struct DeclareCommand {
 }
 
 pub fn load_variable(input: &ShellInput) -> Result<(), ShellError> {
-    let declare_cmd = build_declare_cmd(&input.args);
+    let declare_cmd = build_declare_cmd(&input.args)?;
     let mut output = String::new();
     if declare_cmd.load_flag {
         STORED_VARIABLES.with(|stored_variables| {
@@ -31,14 +32,11 @@ pub fn load_variable(input: &ShellInput) -> Result<(), ShellError> {
                     "declare -- {}=\"{}\"",
                     declare_cmd.variable_name.0, value
                 );
+                Ok(())
             } else {
-                let _ = writeln!(
-                    output,
-                    "declare: {}: not found",
-                    declare_cmd.variable_name.0
-                );
+                Err(ShellError::DeclareNotFound(declare_cmd.variable_name.0))
             }
-        });
+        })?;
     } else {
         STORED_VARIABLES.with(|stored_variables| {
             let mut stored_variables = stored_variables.borrow_mut();
@@ -65,7 +63,7 @@ pub fn load_variable(input: &ShellInput) -> Result<(), ShellError> {
     Ok(())
 }
 
-fn build_declare_cmd(args: &[String]) -> DeclareCommand {
+fn build_declare_cmd(args: &[String]) -> Result<DeclareCommand, ShellError> {
     let mut iter = args.iter().filter(|arg| !arg.trim().is_empty());
 
     let mut variable_name = VariableName(String::new());
@@ -82,6 +80,13 @@ fn build_declare_cmd(args: &[String]) -> DeclareCommand {
             }
             _ => {
                 if let Some((name, value)) = arg.split_once('=') {
+                    if !name
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c == '_' || c.is_alphabetic()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        return Err(InvalidName(name.to_string(), value.to_string()));
+                    }
                     variable_name = VariableName(name.to_string());
                     variable_value = Some(value.to_string());
                 }
@@ -89,9 +94,9 @@ fn build_declare_cmd(args: &[String]) -> DeclareCommand {
         }
     }
 
-    DeclareCommand {
+    Ok(DeclareCommand {
         variable_name,
         variable_value,
         load_flag,
-    }
+    })
 }
