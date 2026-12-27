@@ -24,6 +24,12 @@ impl Display for History {
     }
 }
 
+pub fn save_history_file_path(path: PathBuf) {
+    HISTORY_FILE.with(|file| {
+        *file.borrow_mut() = path;
+    });
+}
+
 pub fn save_history(input: &str) {
     HISTORY.with(|history| {
         history.borrow_mut().push(History {
