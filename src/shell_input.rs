@@ -13,6 +13,7 @@ pub enum ShellCommand {
     Exit,
     Jobs,
     History,
+    Declare,
 }
 
 impl ShellCommand {
@@ -27,6 +28,7 @@ impl ShellCommand {
             "exit" => ShellCommand::Exit,
             "jobs" => ShellCommand::Jobs,
             "history" => ShellCommand::History,
+            "declare" => ShellCommand::Declare,
             other => ShellCommand::Executable(other.to_string()),
         }
     }
@@ -42,6 +44,7 @@ impl ShellCommand {
             ShellCommand::Exit => "exit",
             ShellCommand::Jobs => "jobs",
             ShellCommand::History => "history",
+            ShellCommand::Declare => "declare",
             ShellCommand::Executable(name) => name.as_str(),
         }
     }
