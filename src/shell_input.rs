@@ -49,6 +49,16 @@ impl ShellCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackgroundTask(pub bool);
 
+impl Display for BackgroundTask {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        if self.0 {
+            f.write_str("&")
+        } else {
+            Ok(())
+        }
+    }
+}
+
 impl Display for ShellCommand {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())

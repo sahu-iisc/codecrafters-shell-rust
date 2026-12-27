@@ -1,13 +1,18 @@
-use crate::redirect_to_stand_output;
+use crate::{ShellError, ShellInput, redirect_to_stand_output};
 use once_cell::sync::Lazy;
 use std::cell::RefCell;
 use std::fmt::{Display, Write as _};
-use std::io;
-use std::io::Write as _;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
 thread_local! {
     pub static HISTORY: Lazy<RefCell<Vec<History>>> = Lazy::new(|| {
         let data = Vec::new();
+        RefCell::new(data)
+    });
+    pub static HISTORY_FILE: Lazy<RefCell<PathBuf>> = Lazy::new(|| {
+        let data = PathBuf::new();
         RefCell::new(data)
     });
 }
@@ -15,6 +20,12 @@ thread_local! {
 #[derive(Debug)]
 struct History {
     commands: String,
+}
+
+#[derive(Debug)]
+struct HistoryCommandArgs {
+    read_file: Option<String>,
+    limit: Option<usize>,
 }
 
 impl Display for History {
@@ -25,27 +36,96 @@ impl Display for History {
 
 pub fn save_history(input: &str) {
     HISTORY.with(|history| {
-        history.borrow_mut().push(History { commands: input.to_string() });
+        history.borrow_mut().push(History {
+            commands: input.to_string(),
+        });
+    });
+
+    HISTORY_FILE.with(|file| {
+        let path = file.borrow();
+        if path.is_file() {
+            let _ = redirect_to_stand_output(format!("{input}\n"), &Some((path.clone(), true)));
+        }
     });
 }
 
-pub fn load_history(n: Option<&String>) {
-    let mut output = String::new();
-    let skip_number = n.map(|n| n.parse::<usize>().unwrap_or(0)).unwrap_or(0);
-    let mut start_index = 0;
+pub fn load_history(input: &ShellInput) -> Result<(), ShellError> {
+    let history_command_args = parse_history_args(&input.args);
 
-    HISTORY.with(|history| {
-        let len = history.borrow().len();
-        if skip_number > 0 {
-            start_index = len - skip_number;
+    if let Some(file_path) = history_command_args.read_file {
+        let entries: Vec<String> = load_history_from_file(file_path.as_ref())?;
+        for entry in entries{
+            save_history(&entry);
         }
-        history.borrow().iter().skip(start_index).for_each(|history| {
-            let _ = writeln!(output, "    {} {}", start_index + 1, history);
-            start_index += 1;
-        });
-    });
-    if !output.is_empty() {
-        redirect_to_stand_output(&output, &None).expect("Something Went Wrong");
-        let _ = io::stdout().flush();
+        return Ok(());
     }
+
+    let entries: Vec<String> = HISTORY_FILE.with(|file| {
+        let path = file.borrow();
+        if path.is_file() {
+            load_history_from_file(&path)
+        } else {
+            Ok(HISTORY.with(|history| {
+                history
+                    .borrow()
+                    .iter()
+                    .map(|entry| entry.commands.clone())
+                    .collect()
+            }))
+        }
+    })?;
+
+    let mut output = String::new();
+    let len = entries.len();
+    let start_index = match history_command_args.limit {
+        Some(n) => len.saturating_sub(n),
+        None => 0,
+    };
+    for (offset, entry) in entries.iter().skip(start_index).enumerate() {
+        let _ = writeln!(output, "{:>5}  {}", start_index + offset + 1, entry);
+    }
+
+    if !output.is_empty() || input.standard_output_file.is_some() {
+        redirect_to_stand_output(&output, &input.standard_output_file)?;
+        if input.standard_output_file.is_none() {
+            let _ = io::stdout().flush();
+        }
+    }
+    if input.standard_err_file.is_some() {
+        redirect_to_stand_output("", &input.standard_err_file)?;
+    }
+
+    Ok(())
+}
+
+fn load_history_from_file(file_path: &Path) -> Result<Vec<String>, ShellError> {
+    let contents = fs::read_to_string(file_path)?;
+    let entries = contents
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(String::from)
+        .collect();
+    Ok(entries)
+}
+
+fn parse_history_args(args: &[String]) -> HistoryCommandArgs {
+    let mut iter = args
+        .iter()
+        .map(String::as_str)
+        .filter(|arg| !arg.trim().is_empty());
+
+    let mut read_file = None;
+    let mut limit = None;
+
+    if let Some(arg) = iter.next() {
+        if arg == "-r" {
+            if let Some(path) = iter.next() {
+                read_file = Some(path.to_string());
+            }
+        } else if let Ok(n) = arg.parse::<usize>() {
+            limit = Some(n);
+        }
+    }
+
+    HistoryCommandArgs { read_file, limit }
 }
