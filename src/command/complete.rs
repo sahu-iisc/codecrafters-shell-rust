@@ -32,6 +32,10 @@ pub fn run_complete(input: &ShellInput) -> Result<(), ShellError> {
             let key = input.args.get(4).unwrap_or(&"".to_string()).clone();
             CONFIG.with(|config| config.borrow_mut().insert(key, value));
         }
+        "-r" => {
+            let key = input.args.get(2).unwrap_or(&"".to_string()).clone();
+            CONFIG.with(|config| config.borrow_mut().remove(&key));
+        }
         _ => {}
     }
     Ok(())

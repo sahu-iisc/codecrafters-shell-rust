@@ -3,9 +3,13 @@ mod shell_error;
 
 mod command;
 pub use crate::shell_error::ShellError;
+#[cfg(feature = "cat")]
 use crate::command::cat::run_cat;
+#[cfg(feature = "cd")]
 use crate::command::cd::run_cd;
+#[cfg(feature = "type")]
 use crate::command::cmd::run_type;
+#[cfg(feature = "history")]
 pub use crate::command::history::history_command;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
@@ -18,11 +22,16 @@ pub use shell_input::builder::Builder;
 pub use shell_input::shell_command::ShellCommand;
 pub use shell_input::shell_input::ShellInput;
 pub use crate::command::command_completer::CommandCompleter;
+#[cfg(feature = "complete")]
 use crate::command::complete::run_complete;
+#[cfg(feature = "declare")]
 use crate::command::declare::{key_is_present_return_value, load_variable};
 use crate::command::executable::run_executable;
+#[cfg(feature = "jobs")]
 pub use crate::command::job::{run_jobs, check_background_jobs_status};
+#[cfg(feature = "pwd")]
 use crate::command::pwd::run_pwd;
+#[cfg(feature = "history")]
 use crate::history_command::load_history;
 use crate::shell_input::shell_input::BackgroundTask;
 
@@ -67,6 +76,7 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
     while idx < new_s.len()
         && !matches!(new_s[idx].as_str(), "1>" | ">" | "1>>" | ">>" | "2>" | "2>>")
     {
+        #[cfg(feature = "declare")]
         if new_s[idx].contains('$') {
             let replace_str = replace_dollar(&new_s[idx]);
             if !replace_str.is_empty() {
@@ -77,6 +87,8 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
         } else {
             builder.args.push(new_s[idx].clone());
         }
+        #[cfg(not(feature = "declare"))]
+        builder.args.push(new_s[idx].clone());
         idx += 1;
     }
 
@@ -301,6 +313,7 @@ fn create_file_option(file_info: &FileAppendOrNot) -> Result<File, ShellError> {
 
 pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
     match &input.command {
+        #[cfg(feature = "type")]
         ShellCommand::Type => {
             let target = input
                 .args
@@ -312,6 +325,7 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        #[cfg(feature = "echo")]
         ShellCommand::Echo => {
             let mut output = input.args.concat();
             output.push('\n');
@@ -320,24 +334,28 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        #[cfg(feature = "pwd")]
         ShellCommand::Pwd => {
             run_pwd()?;
             if input.standard_err_file.is_some() {
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        #[cfg(feature = "cd")]
         ShellCommand::Cd => {
             run_cd(input.args.first().map(String::as_str))?;
             if input.standard_err_file.is_some() {
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        #[cfg(feature = "cat")]
         ShellCommand::Cat => {
             run_cat(input)?;
             if input.standard_err_file.is_some() {
                 redirect_to_stand_output("", &input.standard_err_file)?;
             }
         }
+        #[cfg(feature = "complete")]
         ShellCommand::Complete => {
             run_complete(input)?;
             if input.standard_err_file.is_some() {
@@ -347,12 +365,15 @@ pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), 
         ShellCommand::Executable(_) => {
             run_executable(paths, input)?;
         }
+        #[cfg(feature = "jobs")]
         ShellCommand::Jobs => {
             run_jobs(input)?;
         }
+        #[cfg(feature = "history")]
         ShellCommand::History => {
             load_history(input)?;
         }
+        #[cfg(feature = "declare")]
         ShellCommand::Declare => {
             load_variable(input)?;
         }
@@ -374,6 +395,7 @@ pub fn print_dollar(
     }
 }
 
+#[cfg(feature = "declare")]
 fn replace_dollar(s: &str) -> String {
     let (str_before_dollar, str_after_dollar) = s.split_once('$').unwrap();
     let temporary_str: Vec<&str> = str_after_dollar.split('$').collect();
@@ -406,6 +428,7 @@ pub fn load_path_variables() -> Vec<PathBuf> {
     paths
 }
 
+#[cfg(feature = "history")]
 pub fn load_hist_file_data() -> Option<PathBuf> {
     env::var_os("HISTFILE").map(PathBuf::from)
 }

@@ -1,11 +1,19 @@
+#[cfg(feature = "type")]
 pub mod cmd;
+#[cfg(feature = "cat")]
 pub mod cat;
+#[cfg(feature = "cd")]
 pub mod cd;
+#[cfg(feature = "complete")]
 pub mod complete;
 pub mod command_completer;
+#[cfg(feature = "pwd")]
 pub mod pwd;
 pub mod executable;
+#[cfg(feature = "jobs")]
 pub mod job;
 
+#[cfg(feature = "history")]
 pub mod history;
+#[cfg(feature = "declare")]
 pub mod declare;

@@ -1,11 +1,15 @@
+#[cfg(feature = "complete")]
 use crate::command::complete::CONFIG;
-use crate::{find_executable_in_paths, is_executable};
+use crate::find_executable_in_paths;
+#[cfg(feature = "complete")]
+use crate::is_executable;
 use rustyline::completion::Completer;
 use rustyline::highlight::Highlighter;
 use rustyline::hint::Hinter;
 use rustyline::validate::Validator;
 use rustyline::{Context, Helper, Result};
 use std::path::PathBuf;
+#[cfg(feature = "complete")]
 use std::process::Command;
 
 #[derive(Debug, Clone, Default, PartialEq, PartialOrd)]
@@ -13,6 +17,7 @@ pub struct CommandCompleter {
     pub path: Vec<PathBuf>,
 }
 
+#[cfg(feature = "complete")]
 struct ScriptInput {
     command: String,
     argument_one: String,
@@ -22,6 +27,7 @@ struct ScriptInput {
     comp_point: String,
 }
 
+#[cfg(feature = "complete")]
 impl ScriptInput {
     fn new(line: &str, pos: usize, script_path: String) -> Self {
         let up_to_cursor = &line[..pos];
@@ -77,6 +83,7 @@ impl Completer for CommandCompleter {
         // Only complete the first word (stop once a space is typed)
         if up_to_cursor.contains(char::is_whitespace) {
             let index_after_last_whitespace = up_to_cursor.rfind(char::is_whitespace).unwrap();
+            #[cfg(feature = "complete")]
             if let Some(script_path) = user_registered_script(up_to_cursor) {
                 let script_input = ScriptInput::new(line, pos, script_path);
                 return run_command(index_after_last_whitespace + 1, script_input);
@@ -84,7 +91,11 @@ impl Completer for CommandCompleter {
             return file_dir_completion(index_after_last_whitespace + 1, line);
         }
 
-        let commands = ["echo", "exit"];
+        let commands: &[&str] = &[
+            #[cfg(feature = "echo")]
+            "echo",
+            "exit",
+        ];
 
         let matches: Vec<String> = commands
             .iter()
@@ -103,11 +114,13 @@ impl Completer for CommandCompleter {
     }
 }
 
+#[cfg(feature = "complete")]
 fn user_registered_script(command: &str) -> Option<String> {
     let key = command.split_whitespace().next()?;
     CONFIG.with(|config| config.borrow().get(key).cloned())
 }
 
+#[cfg(feature = "complete")]
 fn run_command(replace_start: usize, script_input: ScriptInput) -> Result<(usize, Vec<String>)> {
     if !is_executable(script_input.script_path.as_ref()) {
         return Ok((replace_start, vec![]));

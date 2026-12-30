@@ -1,9 +1,11 @@
+#[cfg(feature = "jobs")]
 use crate::command::job::run_background_executable;
 use crate::{ShellError, ShellInput, find_file_in_paths, redirect_to_stand_output};
 use std::path::PathBuf;
 use std::process::Command;
 
 pub fn run_executable(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
+    #[cfg(feature = "jobs")]
     if input.background.0 {
         input.args.pop();
         return run_background_executable(input);
