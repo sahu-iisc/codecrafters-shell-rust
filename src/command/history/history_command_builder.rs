@@ -1,11 +1,18 @@
 use std::path::PathBuf;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default, PartialEq, PartialOrd)]
 pub(crate) struct HistoryCommandArgs {
-    pub(crate) read_file: Option<PathBuf>,
-    pub(crate) write_file: Option<PathBuf>,
-    pub(crate) append_file: Option<PathBuf>,
+    pub(crate) file_and_operation: Option<(Operation, PathBuf)>,
     pub(crate) limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, PartialOrd, Default)]
+pub(crate) enum Operation {
+    #[default]
+    None,
+    Read,
+    Write,
+    Append,
 }
 
 //check crate for builder pattern
@@ -14,33 +21,31 @@ pub fn parse_history_args(args: &[String]) -> HistoryCommandArgs {
         .iter()
         .filter(|arg| !arg.trim().is_empty());
 
-    let mut read_file = None;
-    let mut write_file = None;
-    let mut append_file = None;
-    let mut limit = None;
+    let mut history_commands_args = HistoryCommandArgs::default();
+
     if let Some(arg) = iter.next() {
         match arg.as_str() {
-            "-r" => {
+            "-r"  => {
                 if let Some(path) = iter.next() {
-                    read_file = Some(PathBuf::from(path));
+                    history_commands_args.file_and_operation = Some((Operation::Read, PathBuf::from(path)));
                 }
             }
             "-w" => {
                 if let Some(path) = iter.next() {
-                    write_file = Some(PathBuf::from(path));
+                    history_commands_args.file_and_operation = Some((Operation::Write, PathBuf::from(path)));
                 }
             }
             "-a" => {
                 if let Some(path) = iter.next() {
-                    append_file = Some(PathBuf::from(path));
+                    history_commands_args.file_and_operation = Some((Operation::Append, PathBuf::from(path)));
                 }
             }
             arg if arg.parse::<usize>().is_ok() => {
-                limit = Some(arg.parse::<usize>().unwrap());
+                history_commands_args.limit = Some(arg.parse::<usize>().unwrap());
             }
             _ => {}
         }
     }
 
-    HistoryCommandArgs { read_file, write_file, append_file, limit }
+    history_commands_args
 }

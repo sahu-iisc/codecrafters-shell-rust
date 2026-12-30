@@ -2,30 +2,19 @@
 // #![warn(missing_debug_implementations)]
 // #![warn(missing_docs)]
 
-use codecrafters_shell::{CommandCompleter, ShellCommand, ShellInput, check_background_jobs_status, redirect_to_stand_output, str_reconstruct};
+use codecrafters_shell::{ShellInput, check_background_jobs_status, load_hist_file_data, load_path_variables, read_line, redirect_to_stand_output, str_reconstruct};
 
 use codecrafters_shell::history_command::{save_history, save_history_file_path};
-use rustyline::{CompletionType, Config, Editor};
-use std::env;
+use codecrafters_shell::shell_input::shell_command::ShellCommand;
 use std::error::Error;
 use std::io::{self, Write};
-use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let paths: Vec<PathBuf> = env::var_os("PATH")
-        .map(|paths| env::split_paths(&paths).collect())
-        .unwrap_or_default();
-    if let Some(histfile) = env::var_os("HISTFILE").map(PathBuf::from) {
-        save_history_file_path(histfile);
+    let paths = load_path_variables();
+    if let Some(hist_file_path) = load_hist_file_data() {
+        save_history_file_path(hist_file_path);
     }
-
-    let config = Config::builder()
-        .completion_type(CompletionType::List)
-        .build();
-
-    let mut rl = Editor::with_config(config)?;
-    rl.set_helper(Some(CommandCompleter { path: paths.clone() }));
-    rl.save_history("history.txt")?;
+    let mut rl = read_line()?;
 
     loop {
         check_background_jobs_status();
@@ -33,21 +22,25 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         };
 
-        let command = line.trim();
-        if command.is_empty() {
-            continue;
-        }
-        let mut input: ShellInput = str_reconstruct(command);
-        save_history(command);
-        rl.add_history_entry(command)?;
-        if input.command == ShellCommand::Exit {
-            return Ok(());
-        }
+        match line.trim() {
+            command if !command.is_empty() => {
+                let mut input: ShellInput = str_reconstruct(command);
+                save_history(command);
+                rl.add_history_entry(command)?;
 
-        if let Err(e) = codecrafters_shell::match_input_cmd(&paths, &mut input) {
-            redirect_to_stand_output(format!("{e}\n"), &input.standard_err_file)?;
+                if input.command == ShellCommand::Exit {
+                    return Ok(());
+                }
+
+                if let Err(e) = codecrafters_shell::match_input_cmd(&paths, &mut input) {
+                    redirect_to_stand_output(format!("{e}\n"), &input.standard_err_file)?;
+                }
+                io::stdout().flush()?;
+            }
+            _ => { continue }
         }
-        io::stdout().flush()?;
     }
 }
+
+
 

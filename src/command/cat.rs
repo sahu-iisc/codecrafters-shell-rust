@@ -17,8 +17,8 @@ pub fn run_cat(input: &mut ShellInput) -> Result<(), ShellError> {
         match fs::read_to_string(file_path) {
             Ok(output) => {
                 redirect_to_stand_output(output, &target)?;
-                if let Some((_, append)) = &mut target {
-                    *append = true;
+                if let Some(file_info) = &mut target {
+                    file_info.append_allowed = true;
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {

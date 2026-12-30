@@ -1,20 +1,22 @@
-mod shell_input;
+pub mod shell_input;
 mod shell_error;
 
 mod command;
 pub use crate::shell_error::ShellError;
-pub use crate::shell_input::{Builder, ShellInput, ShellCommand, BackgroundTask};
 use crate::command::cat::run_cat;
 use crate::command::cd::run_cd;
 use crate::command::cmd::run_type;
 pub use crate::command::history::history_command;
-use rustyline::Editor;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
-use std::fs;
-use std::fs::OpenOptions;
+use rustyline::{CompletionType, Config, Editor};
+use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::{env, fs};
+pub use shell_input::builder::Builder;
+pub use shell_input::shell_command::ShellCommand;
+pub use shell_input::shell_input::ShellInput;
 pub use crate::command::command_completer::CommandCompleter;
 use crate::command::complete::run_complete;
 use crate::command::declare::{key_is_present_return_value, load_variable};
@@ -22,6 +24,7 @@ use crate::command::executable::run_executable;
 pub use crate::command::job::{run_jobs, check_background_jobs_status};
 use crate::command::pwd::run_pwd;
 use crate::history_command::load_history;
+use crate::shell_input::shell_input::BackgroundTask;
 
 pub fn str_reconstruct(s: &str) -> ShellInput {
     let mut new_s = Vec::new();
@@ -91,7 +94,10 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
                     idx += 1;
                 }
                 if idx < new_s.len() {
-                    builder.standard_output_file(Some((PathBuf::from(&new_s[idx]), false)));
+                    builder.standard_output_file(Some(FileAppendOrNot {
+                        file_name: PathBuf::from(&new_s[idx]),
+                        append_allowed: false,
+                    }));
                     idx += 1;
                 }
             }
@@ -101,7 +107,10 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
                     idx += 1;
                 }
                 if idx < new_s.len() {
-                    builder.standard_output_file(Some((PathBuf::from(&new_s[idx]), true)));
+                    builder.standard_output_file(Some(FileAppendOrNot {
+                        file_name: PathBuf::from(&new_s[idx]),
+                        append_allowed: true,
+                    }));
                     idx += 1;
                 }
             }
@@ -111,7 +120,10 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
                     idx += 1;
                 }
                 if idx < new_s.len() {
-                    builder.standard_err_file(Some((PathBuf::from(&new_s[idx]), false)));
+                    builder.standard_err_file(Some(FileAppendOrNot {
+                        file_name: PathBuf::from(&new_s[idx]),
+                        append_allowed: false,
+                    }));
                     idx += 1;
                 }
             }
@@ -121,7 +133,10 @@ fn form_shell_input(new_s: &[String]) -> ShellInput {
                     idx += 1;
                 }
                 if idx < new_s.len() {
-                    builder.standard_err_file(Some((PathBuf::from(&new_s[idx]), true)));
+                    builder.standard_err_file(Some(FileAppendOrNot {
+                        file_name: PathBuf::from(&new_s[idx]),
+                        append_allowed: true,
+                    }));
                     idx += 1;
                 }
             }
@@ -243,25 +258,45 @@ pub fn is_executable(path: &Path) -> bool {
 
 pub fn redirect_to_stand_output(
     text: impl AsRef<str>,
-    file_info: &Option<(PathBuf, bool)>,
+    file_present: &Option<FileAppendOrNot>,
 ) -> Result<(), ShellError> {
-    if let Some((file, append)) = file_info {
-        if let Some(parent) = file.parent() && !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut options = OpenOptions::new();
-        options.create(true);
-        if *append {
-            options.append(true);
-        } else {
-            options.write(true).truncate(true);
-        }
-        let mut file = options.open(file)?;
+    if let Some(file) = file_present {
+       let mut file = create_file_option(file)?;
         file.write_all(text.as_ref().as_bytes())?;
     } else {
         print!("{}", text.as_ref());
     }
     Ok(())
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FileAppendOrNot {
+    pub file_name: PathBuf,
+    pub append_allowed: bool,
+}
+
+pub fn write_buffer_to_file(buffer: Vec<String>, file_info: FileAppendOrNot) -> Result<(), ShellError> {
+    let mut file = create_file_option(&file_info)?;
+    if !buffer.is_empty() {
+        file.write_all(format!("{}\n", buffer.join("\n")).as_bytes())?;
+    }
+    Ok(())
+}
+
+fn create_file_option(file_info: &FileAppendOrNot) -> Result<File, ShellError> {
+    if let Some(parent) = file_info.file_name.parent() && !parent.as_os_str().is_empty() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut options = OpenOptions::new();
+    options.create(true);
+    if file_info.append_allowed {
+        options.append(true);
+    } else {
+        options.write(true).truncate(true);
+    }
+    let file = options.open(&file_info.file_name)?;
+    Ok(file)
 }
 
 pub fn match_input_cmd(paths: &[PathBuf], input: &mut ShellInput) -> Result<(), ShellError> {
@@ -356,10 +391,30 @@ fn replace_dollar(s: &str) -> String {
             }
 
             if let Some(value) = key_is_present_return_value(part) {
-                return format!("{value}");
+                return value.to_string();
             }
-            format!("")
+            "".to_string()
         })
         .collect();
     format!("{}{}", str_before_dollar, new_array.join(""))
+}
+
+pub fn load_path_variables() -> Vec<PathBuf> {
+    let paths: Vec<PathBuf> = env::var_os("PATH")
+        .map(|paths| env::split_paths(&paths).collect())
+        .unwrap_or_default();
+    paths
+}
+
+pub fn load_hist_file_data() -> Option<PathBuf> {
+    env::var_os("HISTFILE").map(PathBuf::from)
+}
+
+pub fn read_line() -> Result<Editor<CommandCompleter, DefaultHistory>, ReadlineError> {
+    let config = Config::builder()
+        .completion_type(CompletionType::List)
+        .build();
+    let mut rl = Editor::with_config(config)?;
+    rl.set_helper(Some(CommandCompleter { path: load_path_variables() }));
+    Ok(rl)
 }

@@ -102,7 +102,7 @@ struct BackgroundExecutable {
     status: JobStatus,
     command_line: String,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
 
 enum JobStatus {
     Running,

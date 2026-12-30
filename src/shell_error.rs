@@ -28,6 +28,9 @@ pub enum ShellError {
 
     #[error(r"declare: `{0}={1}': not a valid identifier")]
     InvalidName(String, String),
+    
+    #[error("file name not specified")]
+    FileNameNotSpecified,
 
     #[error(transparent)]
     Io(#[from] std::io::Error),

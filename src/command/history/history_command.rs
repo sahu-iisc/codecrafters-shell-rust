@@ -1,5 +1,5 @@
-use crate::command::history::history_command_builder::{HistoryCommandArgs, parse_history_args};
-use crate::{ShellError, ShellInput, redirect_to_stand_output};
+use crate::command::history::history_command_builder::{HistoryCommandArgs, Operation, parse_history_args};
+use crate::{FileAppendOrNot, ShellError, ShellInput, redirect_to_stand_output, write_buffer_to_file};
 use std::cell::RefCell;
 use std::fmt::Display;
 use std::fmt::Write as _;
@@ -13,7 +13,7 @@ thread_local! {
     pub static LAST_CHECKPOINT: RefCell<usize> = const { RefCell::new(0) };
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default, PartialEq, PartialOrd)]
 struct History {
     commands: String,
 }
@@ -40,7 +40,7 @@ pub fn save_history(input: &str) {
     HISTORY_FILE.with(|file| {
         let path = file.borrow();
         if path.is_file() {
-            let _ = redirect_to_stand_output(format!("{input}\n"), &Some((path.clone(), true)));
+            let _ = redirect_to_stand_output(format!("{input}\n"), &Some(FileAppendOrNot{file_name: path.clone(), append_allowed: true}));
         }
     });
 }
@@ -48,39 +48,34 @@ pub fn save_history(input: &str) {
 pub fn load_history(input: &ShellInput) -> Result<(), ShellError> {
     let history_command_args = parse_history_args(&input.args);
 
+    if let Some((file_operation, file_path)) = history_command_args.file_and_operation {
+        match file_operation {
+            Operation::Read => {
+                let entries: Vec<String> = load_history_from_file(file_path.as_ref())?;
+                for mut entry in entries {
+                    save_history(entry.as_mut());
+                }
+            }
+            Operation::Write => {
+                let entries: Vec<String> = load_history_from_memory(None);
+                write_buffer_to_file(entries, FileAppendOrNot { file_name: file_path, append_allowed: false })?;
+            }
+            Operation::Append => {
+                let entries: Vec<String> = load_history_from_memory(Some(LAST_CHECKPOINT.with(|checkpoint| { *checkpoint.borrow() })));
+                LAST_CHECKPOINT.with(|checkpoint| { *checkpoint.borrow_mut() += entries.len() });
 
-    if let Some(file_path) = history_command_args.read_file {
-        let entries: Vec<String> = load_history_from_file(file_path.as_ref())?;
-        for mut entry in entries {
-            save_history(entry.as_mut());
+                write_buffer_to_file(entries, FileAppendOrNot { file_name: file_path, append_allowed: true })?;
+            }
+            _ => {}
         }
-        return Ok(());
+        Ok(())
+    } else {
+        print_history_data(history_command_args)
     }
-
-    if let Some(file_path) = history_command_args.write_file {
-        HISTORY.with(|history| {
-            history.borrow().iter().for_each(|entry| {
-                let _ = redirect_to_stand_output(format!("{entry}\n"), &Some((file_path.clone(), true)));
-            });
-        });
-        return Ok(());
-    }
-
-    if let Some(file_path) = history_command_args.append_file {
-        let entries: Vec<String> = load_history_from_memory(Some(LAST_CHECKPOINT.with(|checkpoint| { *checkpoint.borrow() })));
-        entries.iter().for_each(|entry| {
-            let _ = redirect_to_stand_output(format!("{entry}\n"), &Some((file_path.clone(), true)));
-        });
-        LAST_CHECKPOINT.with(|checkpoint| { *checkpoint.borrow_mut() = entries.len() });
-        return Ok(());
-    }
-
-    let entries: Vec<String> = load_history_data()?;
-
-    print_history_data(&input, history_command_args, entries)
 }
 
-fn print_history_data(input: &&ShellInput, history_command_args: HistoryCommandArgs, entries: Vec<String>) -> Result<(), ShellError> {
+fn print_history_data(history_command_args: HistoryCommandArgs) -> Result<(), ShellError> {
+    let entries: Vec<String> = load_history_data()?;
     let mut output = String::new();
     let len = entries.len();
     let start_index = match history_command_args.limit {
@@ -90,13 +85,8 @@ fn print_history_data(input: &&ShellInput, history_command_args: HistoryCommandA
     for (offset, entry) in entries.iter().skip(start_index).enumerate() {
         let _ = writeln!(output, "{:>5}  {}", start_index + offset + 1, entry);
     }
-    if !output.is_empty() || input.standard_output_file.is_some() {
-        redirect_to_stand_output(&output, &input.standard_output_file)?;
-        if input.standard_output_file.is_none() {
-            let _ = io::stdout().flush();
-        }
-    }
-
+    print!("{}", output);
+    io::stdout().flush()?;
     Ok(())
 }
 
