@@ -77,12 +77,11 @@ impl Completer for CommandCompleter {
         // Only complete the first word (stop once a space is typed)
         if up_to_cursor.contains(char::is_whitespace) {
             let index_after_last_whitespace = up_to_cursor.rfind(char::is_whitespace).unwrap();
-            let replace_start = index_after_last_whitespace + 1;
             if let Some(script_path) = user_registered_script(up_to_cursor) {
                 let script_input = ScriptInput::new(line, pos, script_path);
-                return run_command(replace_start, script_input);
+                return run_command(index_after_last_whitespace + 1, script_input);
             }
-            return file_dir_completion(replace_start, line);
+            return file_dir_completion(index_after_last_whitespace + 1, line);
         }
 
         let commands = ["echo", "exit"];
